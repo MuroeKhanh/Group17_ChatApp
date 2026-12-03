@@ -23,10 +23,21 @@ namespace ClientForm
         private bool pollingGlobalMessages;
         private bool sendingGlobalMessage;
         private int globalRoomMemberCount;
+        private System.Windows.Forms.Timer friendSearchTimer = null!;
+        private int friendSearchVersion;
 
         public GiaoDien()
         {
             InitializeComponent();
+
+            txt_TimKiemBan.TextChanged += txt_TimKiemBan_TextChanged;
+            txt_TimKiemBan.KeyDown += txt_TimKiemBan_KeyDown;
+            friendSearchTimer = new System.Windows.Forms.Timer { Interval = 350 };
+            friendSearchTimer.Tick += async (sender, args) =>
+            {
+                friendSearchTimer.Stop();
+                await SearchFriendByUsernameAsync();
+            };
 
             this.BackColor = AppColors.Background;
             ChonNutMenu(btn_Chat);
@@ -48,6 +59,8 @@ namespace ClientForm
         {
             globalChatTimer.Stop();
             globalChatTimer.Dispose();
+            friendSearchTimer?.Stop();
+            friendSearchTimer?.Dispose();
             globalchat.Dispose();
         }
 
@@ -615,6 +628,186 @@ namespace ClientForm
         {
             ChuyenPanelBanBe(pnl_LoiMoiKetBan);
             ChonNutBanBe(btn_LoiMoiKetBan);
+        }
+
+        private void txt_TimKiemBan_TextChanged(object? sender, EventArgs e)
+        {
+            friendSearchVersion++;
+            friendSearchTimer.Stop();
+            ClearFriendSearchResults();
+
+            var username = txt_TimKiemBan.Text.Trim();
+            if (username.Length == 0)
+            {
+                ShowFriendSearchStatus("Nhập username để tìm người dùng.");
+                return;
+            }
+
+            if (username.Length < 3)
+            {
+                ShowFriendSearchStatus("Username cần có ít nhất 3 ký tự.");
+                return;
+            }
+
+            ShowFriendSearchStatus("Đang tìm username...");
+            friendSearchTimer.Start();
+        }
+
+        private async void txt_TimKiemBan_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            friendSearchTimer.Stop();
+            await SearchFriendByUsernameAsync();
+        }
+
+        private async System.Threading.Tasks.Task SearchFriendByUsernameAsync()
+        {
+            var username = txt_TimKiemBan.Text.Trim();
+            if (username.Length < 3) return;
+            var version = friendSearchVersion;
+
+            try
+            {
+                // Endpoint tra cứu theo username đầy đủ; không dùng tên hiển thị hay kết quả LIKE.
+                var user = await ApiClientManager.Api.GetUserByUsernameAsync(username);
+                if (version != friendSearchVersion) return;
+
+                ClearFriendSearchResults();
+                await AddFriendSearchResultAsync(user);
+            }
+            catch (ApiException ex)
+            {
+                if (version != friendSearchVersion) return;
+                ClearFriendSearchResults();
+                ShowFriendSearchStatus(ex.StatusCode == 404
+                    ? "Không tìm thấy username này."
+                    : ex.Message);
+            }
+            catch (Exception ex)
+            {
+                if (version != friendSearchVersion) return;
+                ClearFriendSearchResults();
+                ShowFriendSearchStatus("Không thể tìm username. " + ex.Message);
+            }
+        }
+
+        private async System.Threading.Tasks.Task AddFriendSearchResultAsync(UserDto user)
+        {
+            var rowWidth = Math.Max(300, flp_DanhSachban.ClientSize.Width - 38);
+            var row = new Panel
+            {
+                Width = rowWidth,
+                Height = 78,
+                BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Margin = new Padding(0, 0, 0, 10)
+            };
+            var avatar = new PictureBox
+            {
+                Location = new Point(14, 11),
+                Size = new Size(54, 54),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = AppColors.Selected
+            };
+            var name = new Label
+            {
+                Text = user.DisplayName,
+                AutoEllipsis = true,
+                Font = new Font("Segoe UI", 11F, FontStyle.Bold),
+                ForeColor = AppColors.TextPrimary,
+                Location = new Point(82, 16),
+                Size = new Size(Math.Max(100, rowWidth - 260), 25)
+            };
+            var usernameLabel = new Label
+            {
+                Text = "@" + user.Username,
+                AutoEllipsis = true,
+                Font = new Font("Segoe UI", 9F),
+                ForeColor = AppColors.TextSecondary,
+                Location = new Point(83, 43),
+                Size = new Size(Math.Max(100, rowWidth - 260), 20)
+            };
+            var addButton = new Button
+            {
+                Text = "Kết Bạn",
+                BackColor = AppColors.Primary,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+                Size = new Size(112, 40),
+                Location = new Point(rowWidth - 130, 18),
+                Tag = user.Username
+            };
+            addButton.FlatAppearance.BorderSize = 0;
+            addButton.Click += btn_GuiLoiMoiKetBan_Click;
+            row.Controls.Add(avatar);
+            row.Controls.Add(name);
+            row.Controls.Add(usernameLabel);
+            row.Controls.Add(addButton);
+            flp_DanhSachban.Controls.Add(row);
+
+            if (!string.IsNullOrWhiteSpace(user.AvatarPath))
+            {
+                try
+                {
+                    avatar.Image = await ApiClientManager.Api.DownloadImageAsync(user.AvatarPath);
+                }
+                catch
+                {
+                    // Ảnh đại diện lỗi thì vẫn giữ kết quả với ô avatar mặc định.
+                }
+            }
+        }
+
+        private async void btn_GuiLoiMoiKetBan_Click(object? sender, EventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not string username) return;
+            button.Enabled = false;
+            try
+            {
+                var result = await ApiClientManager.Api.SendFriendRequestAsync(username);
+                button.Text = result.Code == "FRIEND_ADDED" ? "Đã là bạn" : "Đã gửi";
+                button.BackColor = AppColors.Selected;
+                button.ForeColor = AppColors.Primary;
+            }
+            catch (Exception ex)
+            {
+                button.Enabled = true;
+                MessageBox.Show(ex.Message, "Không gửi được lời mời", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void ClearFriendSearchResults()
+        {
+            foreach (Control control in flp_DanhSachban.Controls.Cast<Control>().ToList())
+            {
+                if (control is Panel row)
+                {
+                    foreach (Control child in row.Controls)
+                    {
+                        if (child is PictureBox picture && picture.Image != null)
+                        {
+                            picture.Image.Dispose();
+                            picture.Image = null;
+                        }
+                    }
+                }
+                control.Dispose();
+            }
+            flp_DanhSachban.Controls.Clear();
+        }
+
+        private void ShowFriendSearchStatus(string message)
+        {
+            flp_DanhSachban.Controls.Add(new Label
+            {
+                Text = message,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 10F),
+                ForeColor = AppColors.TextSecondary,
+                Margin = new Padding(8)
+            });
         }
 
         // Các phương thức xử lý giao diện người dùng: chọn nút menu, chuyển panel, xử lý sự kiện click, hover, v.v.

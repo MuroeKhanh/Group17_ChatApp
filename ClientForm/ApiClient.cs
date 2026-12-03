@@ -150,6 +150,9 @@ namespace ChatappZalu
         public Task<List<SearchResultDto>> SearchUsersAsync(string keyword) =>
             SendAsync<List<SearchResultDto>>(HttpMethod.Get, "api/users/search?q=" + Uri.EscapeDataString(keyword));
 
+        public Task<UserDto> GetUserByUsernameAsync(string username) =>
+            SendAsync<UserDto>(HttpMethod.Get, "api/users/" + Uri.EscapeDataString(username));
+
         // ================================================================ bạn bè
 
         public Task<List<UserDto>> GetFriendsAsync() => SendAsync<List<UserDto>>(HttpMethod.Get, "api/friends");
