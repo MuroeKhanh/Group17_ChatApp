@@ -23,16 +23,39 @@ namespace ClientForm
         private bool pollingGlobalMessages;
         private bool sendingGlobalMessage;
         private int globalRoomMemberCount;
-        private static readonly Font FontTieuMuc = new("Segoe UI", 11F, FontStyle.Bold);
-        private static readonly Font FontNut = new("Segoe UI", 9.5F, FontStyle.Bold);
-
-        private List<UserDto> friends = new();
-        private bool showingSearchResults;
+        private System.Windows.Forms.Timer friendSearchTimer = null!;
+        private System.Windows.Forms.Timer friendListTimer = null!;
+        private System.Windows.Forms.Timer friendRequestsTimer = null!;
+        private int friendSearchVersion;
         private bool loadingFriends;
+        private bool loadingFriendRequests;
+        private string? friendListSignature;
+        private string? friendRequestsSignature;
 
         public GiaoDien()
         {
             InitializeComponent();
+
+            txt_TimKiemBan.TextChanged += txt_TimKiemBan_TextChanged;
+            txt_TimKiemBan.KeyDown += txt_TimKiemBan_KeyDown;
+            friendSearchTimer = new System.Windows.Forms.Timer { Interval = 350 };
+            friendSearchTimer.Tick += async (sender, args) =>
+            {
+                friendSearchTimer.Stop();
+                await SearchFriendByUsernameAsync();
+            };
+            friendListTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+            friendListTimer.Tick += async (sender, args) =>
+            {
+                if (pnl_Friend.Visible && pnl_DanhSachBan.Visible && string.IsNullOrWhiteSpace(txt_TimKiemBan.Text))
+                    await LoadFriendsAsync();
+            };
+            friendRequestsTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+            friendRequestsTimer.Tick += async (sender, args) =>
+            {
+                if (pnl_Friend.Visible && pnl_LoiMoiKetBan.Visible)
+                    await LoadFriendRequestsAsync();
+            };
 
             this.BackColor = AppColors.Background;
             ChonNutMenu(btn_Chat);
@@ -43,7 +66,6 @@ namespace ClientForm
             lb_TenNhom.Text = "Nhóm chat tổng";
             lb_TrangThaiOnlineNhom.Text = "Tất cả tài khoản";
             KhoiTaoNhanTinRieng();   // GiaoDien.NhanTinRieng.cs
-            KhoiTaoBanBe();
         }
 
         private async void GiaoDien_Shown(object? sender, EventArgs e)
@@ -58,6 +80,12 @@ namespace ClientForm
         {
             globalChatTimer.Stop();
             globalChatTimer.Dispose();
+            friendSearchTimer?.Stop();
+            friendSearchTimer?.Dispose();
+            friendListTimer?.Stop();
+            friendListTimer?.Dispose();
+            friendRequestsTimer?.Stop();
+            friendRequestsTimer?.Dispose();
             globalchat.Dispose();
             DungNhanTinRieng();
         }
@@ -356,10 +384,10 @@ namespace ClientForm
             ChuyenPanelMenu(pnl_Friend);
             ChuyenPanelBanBe(pnl_DanhSachBan);
             ChonNutBanBe(btn_DanhSachBan);
-            showingSearchResults = false;
+            friendRequestsTimer.Stop();
             txt_TimKiemBan.Clear();
-            await TaiDanhSachBanBeAsync();
-            await TaiLoiMoiKetBanAsync();   // cập nhật số lời mời trên nút "Lời Mời"
+            friendListTimer.Start();
+            await LoadFriendsAsync();
         }
 
         private async void btn_Setting_Click(object sender, EventArgs e)
@@ -663,60 +691,122 @@ namespace ClientForm
         {
             ChuyenPanelBanBe(pnl_DanhSachBan);
             ChonNutBanBe(btn_DanhSachBan);
-            showingSearchResults = false;
+            friendRequestsTimer.Stop();
             txt_TimKiemBan.Clear();
-            await TaiDanhSachBanBeAsync();
+            friendListTimer.Start();
+            await LoadFriendsAsync();
         }
 
         private async void btn_LoiMoiKetBan_Click(object sender, EventArgs e)
         {
             ChuyenPanelBanBe(pnl_LoiMoiKetBan);
             ChonNutBanBe(btn_LoiMoiKetBan);
-            await TaiLoiMoiKetBanAsync();
+            friendListTimer.Stop();
+            friendRequestsSignature = null;
+            friendRequestsTimer.Start();
+            await LoadFriendRequestsAsync();
         }
 
-        // =====================================================================
-        //  TAB BẠN BÈ: danh sách bạn, tìm người để kết bạn, lời mời kết bạn.
-        //  Cần có bạn bè thì mới nhắn tin riêng được (WebService trả NOT_FRIENDS nếu chưa là bạn).
-        //
-        //  Control có sẵn trong Designer:
-        //    - flp_DanhSachban + txt_TimKiemBan : danh sách bạn / kết quả tìm kiếm
-        //    - flp_LoiMoiKetBan                 : lời mời đã nhận và đã gửi
-        //    - btn_ThemBanBe                    : đưa con trỏ vào ô tìm kiếm để tìm người mới
-        // =====================================================================
-
-        /// <summary>Gọi trong constructor GiaoDien, sau InitializeComponent().</summary>
-        private void KhoiTaoBanBe()
+        private async void txt_TimKiemBan_TextChanged(object? sender, EventArgs e)
         {
-            foreach (var flp in new[] { flp_DanhSachban, flp_LoiMoiKetBan })
+            friendSearchVersion++;
+            friendSearchTimer.Stop();
+            ClearFriendSearchResults();
+
+            var username = txt_TimKiemBan.Text.Trim();
+            if (username.Length == 0)
             {
-                flp.FlowDirection = FlowDirection.TopDown;
-                flp.WrapContents = false;
-                flp.AutoScroll = true;
-                flp.Padding = new Padding(16, 8, 16, 8);
+                friendListSignature = null;
+                if (pnl_Friend.Visible && pnl_DanhSachBan.Visible)
+                    friendListTimer.Start();
+                await LoadFriendsAsync();
+                return;
             }
 
-            txt_TimKiemBan.PlaceholderText = "Tìm trong danh sách bạn, hoặc nhập tên rồi nhấn Enter để tìm người mới";
-            txt_TimKiemBan.TextChanged -= txt_TimKiemBan_TextChanged;
-            txt_TimKiemBan.TextChanged += txt_TimKiemBan_TextChanged;
-            txt_TimKiemBan.KeyDown += txt_TimKiemBan_KeyDown;
-            btn_ThemBanBe.Click += btn_ThemBanBe_Click;
+            friendListTimer.Stop();
+            friendListSignature = null;
+
+            if (username.Length < 3)
+            {
+                ShowFriendSearchStatus("Username cần có ít nhất 3 ký tự.");
+                return;
+            }
+
+            ShowFriendSearchStatus("Đang tìm username...");
+            friendSearchTimer.Start();
         }
 
-        // ================================================================ DANH SÁCH BẠN
-
-        private async Task TaiDanhSachBanBeAsync()
+        private async void txt_TimKiemBan_KeyDown(object? sender, KeyEventArgs e)
         {
-            if (loadingFriends) return;
-            loadingFriends = true;
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            friendSearchTimer.Stop();
+            await SearchFriendByUsernameAsync();
+        }
+
+        private async System.Threading.Tasks.Task SearchFriendByUsernameAsync()
+        {
+            var username = txt_TimKiemBan.Text.Trim();
+            if (username.Length < 3) return;
+            var version = friendSearchVersion;
+
             try
             {
-                friends = await ApiClientManager.Api.GetFriendsAsync();
-                if (!showingSearchResults) VeDanhSachBanBe();
+                // Endpoint tra cứu theo username đầy đủ; không dùng tên hiển thị hay kết quả LIKE.
+                var user = await ApiClientManager.Api.GetUserByUsernameAsync(username);
+                if (version != friendSearchVersion) return;
+
+                ClearFriendSearchResults();
+                await AddFriendSearchResultAsync(user);
+            }
+            catch (ApiException ex)
+            {
+                if (version != friendSearchVersion) return;
+                ClearFriendSearchResults();
+                ShowFriendSearchStatus(ex.StatusCode == 404
+                    ? "Không tìm thấy username này."
+                    : ex.Message);
             }
             catch (Exception ex)
             {
-                VeThongBao(flp_DanhSachban, "Không tải được danh sách bạn bè. " + ThongBaoLoi(ex));
+                if (version != friendSearchVersion) return;
+                ClearFriendSearchResults();
+                ShowFriendSearchStatus("Không thể tìm username. " + ex.Message);
+            }
+        }
+
+        private async System.Threading.Tasks.Task LoadFriendsAsync()
+        {
+            if (loadingFriends || !string.IsNullOrWhiteSpace(txt_TimKiemBan.Text)) return;
+            loadingFriends = true;
+            try
+            {
+                var friends = await ApiClientManager.Api.GetFriendsAsync();
+                if (!string.IsNullOrWhiteSpace(txt_TimKiemBan.Text)) return;
+
+                var signature = string.Join("|", friends
+                    .Select(friend => friend.Username)
+                    .OrderBy(username => username, StringComparer.OrdinalIgnoreCase));
+                if (signature == friendListSignature) return;
+
+                friendListSignature = signature;
+                ClearFriendSearchResults();
+                if (friends.Count == 0)
+                {
+                    ShowFriendSearchStatus("Danh sách bạn bè đang trống.");
+                    return;
+                }
+
+                foreach (var friend in friends)
+                    await AddFriendUserRowAsync(friend, flp_DanhSachban, 0);
+            }
+            catch (Exception ex)
+            {
+                if (string.IsNullOrWhiteSpace(txt_TimKiemBan.Text))
+                {
+                    ClearFriendSearchResults();
+                    ShowFriendSearchStatus("Không thể tải danh sách bạn bè. " + ex.Message);
+                }
             }
             finally
             {
@@ -724,309 +814,327 @@ namespace ClientForm
             }
         }
 
-        private void VeDanhSachBanBe()
+        private async System.Threading.Tasks.Task LoadFriendRequestsAsync()
         {
-            string keyword = txt_TimKiemBan.Text.Trim();
-            var shown = friends
-                .Where(f => keyword.Length == 0
-                    || f.DisplayName.Contains(keyword, StringComparison.CurrentCultureIgnoreCase)
-                    || f.Username.Contains(keyword, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            BatDauVe(flp_DanhSachban);
-            flp_DanhSachban.Controls.Add(TaoTieuMuc(flp_DanhSachban, $"Bạn bè ({friends.Count})"));
-
-            if (friends.Count == 0)
-                flp_DanhSachban.Controls.Add(TaoGhiChu("Chưa có bạn bè. Nhập tên đăng nhập vào ô tìm kiếm rồi nhấn Enter để kết bạn."));
-            else if (shown.Count == 0)
-                flp_DanhSachban.Controls.Add(TaoGhiChu("Không có bạn nào khớp. Nhấn Enter để tìm người mới với từ khoá này."));
-
-            foreach (var friend in shown)
-            {
-                string username = friend.Username;
-                var row = TaoDongNguoiDung(flp_DanhSachban, friend, friend.IsOnline ? "Đang hoạt động" : "Ngoại tuyến", friend.IsOnline,
-                    TaoNut("Nhắn tin", primary: true, () => MoChatRiengVoiBanAsync(username)),
-                    TaoNut("Xoá bạn", primary: false, () => XoaBanAsync(friend)));
-                flp_DanhSachban.Controls.Add(row);
-            }
-            KetThucVe(flp_DanhSachban);
-        }
-
-        private async Task XoaBanAsync(UserDto friend)
-        {
-            var confirm = MessageBox.Show($"Xoá {friend.DisplayName} khỏi danh sách bạn bè?", "Xoá bạn",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (confirm != DialogResult.Yes) return;
-
-            await ThucHienAsync(() => ApiClientManager.Api.RemoveFriendAsync(friend.Username));
-            await TaiDanhSachBanBeAsync();
-        }
-
-        private void txt_TimKiemBan_TextChanged(object? sender, EventArgs e)
-        {
-            // Đang xem kết quả tìm người mới mà xoá ô tìm kiếm: quay lại danh sách bạn.
-            if (showingSearchResults && txt_TimKiemBan.Text.Trim().Length > 0) return;
-            showingSearchResults = false;
-            VeDanhSachBanBe();
-        }
-
-        private async void txt_TimKiemBan_KeyDown(object? sender, KeyEventArgs e)
-        {
-            if (e.KeyCode != Keys.Enter) return;
-            e.SuppressKeyPress = true;
-            await TimNguoiDungAsync();
-        }
-
-        private void btn_ThemBanBe_Click(object? sender, EventArgs e)
-        {
-            ChuyenPanelBanBe(pnl_DanhSachBan);
-            ChonNutBanBe(btn_DanhSachBan);
-            showingSearchResults = false;
-            txt_TimKiemBan.Clear();
-            VeDanhSachBanBe();
-            flp_DanhSachban.Controls.Add(TaoGhiChu("Nhập tên đăng nhập hoặc tên hiển thị vào ô tìm kiếm rồi nhấn Enter."));
-            txt_TimKiemBan.Focus();
-        }
-
-        // ================================================================ TÌM NGƯỜI ĐỂ KẾT BẠN
-
-        /// <summary>GET /api/users/search?q= : mỗi kết quả kèm quan hệ FRIEND / SENT / RECEIVED / NONE.</summary>
-        private async Task TimNguoiDungAsync()
-        {
-            string keyword = txt_TimKiemBan.Text.Trim();
-            if (keyword.Length == 0) return;
-
-            try
-            {
-                var results = await ApiClientManager.Api.SearchUsersAsync(keyword);
-                showingSearchResults = true;
-
-                BatDauVe(flp_DanhSachban);
-                flp_DanhSachban.Controls.Add(TaoTieuMuc(flp_DanhSachban, $"Kết quả tìm \"{keyword}\" ({results.Count})"));
-                if (results.Count == 0)
-                    flp_DanhSachban.Controls.Add(TaoGhiChu("Không tìm thấy người dùng nào. Xoá ô tìm kiếm để quay lại danh sách bạn."));
-
-                foreach (var result in results)
-                {
-                    var user = result.User;
-                    string username = user.Username;
-                    Panel row = result.Relation switch
-                    {
-                        "FRIEND" => TaoDongNguoiDung(flp_DanhSachban, user, "Đã là bạn bè", user.IsOnline,
-                            TaoNut("Nhắn tin", true, () => MoChatRiengVoiBanAsync(username))),
-                        "SENT" => TaoDongNguoiDung(flp_DanhSachban, user, "Đã gửi lời mời, đang chờ đồng ý", false,
-                            TaoNut("Huỷ lời mời", false, () => HanhDongTimKiemAsync(() => ApiClientManager.Api.RejectFriendAsync(username)))),
-                        "RECEIVED" => TaoDongNguoiDung(flp_DanhSachban, user, "Đã gửi lời mời kết bạn cho bạn", false,
-                            TaoNut("Đồng ý", true, () => HanhDongTimKiemAsync(() => ApiClientManager.Api.AcceptFriendAsync(username))),
-                            TaoNut("Từ chối", false, () => HanhDongTimKiemAsync(() => ApiClientManager.Api.RejectFriendAsync(username)))),
-                        _ => TaoDongNguoiDung(flp_DanhSachban, user, "@" + user.Username, false,
-                            TaoNut("Kết bạn", true, () => HanhDongTimKiemAsync(() => ApiClientManager.Api.SendFriendRequestAsync(username))))
-                    };
-                    flp_DanhSachban.Controls.Add(row);
-                }
-                KetThucVe(flp_DanhSachban);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ThongBaoLoi(ex), "Không tìm được người dùng", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
-
-        /// <summary>Thực hiện một thao tác kết bạn rồi tìm lại để cập nhật nút.</summary>
-        private async Task HanhDongTimKiemAsync(Func<Task<ResultDto>> action)
-        {
-            if (await ThucHienAsync(action))
-            {
-                await TaiDanhSachBanBeAsync();
-                await TimNguoiDungAsync();
-            }
-        }
-
-        // ================================================================ LỜI MỜI KẾT BẠN
-
-        /// <summary>GET /api/friends/requests : lời mời đã nhận và đã gửi (đang chờ).</summary>
-        private async Task TaiLoiMoiKetBanAsync()
-        {
+            if (loadingFriendRequests) return;
+            loadingFriendRequests = true;
             try
             {
                 var requests = await ApiClientManager.Api.GetFriendRequestsAsync();
-                btn_LoiMoiKetBan.Text = requests.Received.Count > 0 ? $"Lời Mời ({requests.Received.Count})" : "Lời Mời";
+                var signature = "R:" + string.Join("|", requests.Received.Select(user => user.Username)) +
+                                ";S:" + string.Join("|", requests.Sent.Select(user => user.Username));
+                if (signature == friendRequestsSignature) return;
 
-                BatDauVe(flp_LoiMoiKetBan);
-                flp_LoiMoiKetBan.Controls.Add(TaoTieuMuc(flp_LoiMoiKetBan, $"Lời mời đã nhận ({requests.Received.Count})"));
-                if (requests.Received.Count == 0)
-                    flp_LoiMoiKetBan.Controls.Add(TaoGhiChu("Không có lời mời nào."));
-                foreach (var user in requests.Received)
+                friendRequestsSignature = signature;
+                ClearUserList(flp_LoiMoiKetBan);
+                if (requests.Received.Count == 0 && requests.Sent.Count == 0)
                 {
-                    string username = user.Username;
-                    flp_LoiMoiKetBan.Controls.Add(TaoDongNguoiDung(flp_LoiMoiKetBan, user, "@" + user.Username, false,
-                        TaoNut("Đồng ý", true, () => HanhDongLoiMoiAsync(() => ApiClientManager.Api.AcceptFriendAsync(username))),
-                        TaoNut("Từ chối", false, () => HanhDongLoiMoiAsync(() => ApiClientManager.Api.RejectFriendAsync(username)))));
+                    ShowListStatus(flp_LoiMoiKetBan, "Không có lời mời kết bạn.");
+                    return;
                 }
 
-                flp_LoiMoiKetBan.Controls.Add(TaoTieuMuc(flp_LoiMoiKetBan, $"Lời mời đã gửi ({requests.Sent.Count})"));
-                if (requests.Sent.Count == 0)
-                    flp_LoiMoiKetBan.Controls.Add(TaoGhiChu("Bạn chưa gửi lời mời nào."));
-                foreach (var user in requests.Sent)
+                if (requests.Received.Count > 0)
                 {
-                    string username = user.Username;
-                    flp_LoiMoiKetBan.Controls.Add(TaoDongNguoiDung(flp_LoiMoiKetBan, user, "Đang chờ đồng ý", false,
-                        TaoNut("Huỷ lời mời", false, () => HanhDongLoiMoiAsync(() => ApiClientManager.Api.RejectFriendAsync(username)))));
+                    AddListHeading(flp_LoiMoiKetBan, "LỜI MỜI ĐÃ NHẬN");
+                    foreach (var user in requests.Received)
+                        await AddFriendRequestRowAsync(user);
                 }
-                KetThucVe(flp_LoiMoiKetBan);
+
+                if (requests.Sent.Count > 0)
+                {
+                    AddListHeading(flp_LoiMoiKetBan, "LỜI MỜI ĐÃ GỬI");
+                    foreach (var user in requests.Sent)
+                        await AddSentFriendRequestRowAsync(user);
+                }
             }
             catch (Exception ex)
             {
-                VeThongBao(flp_LoiMoiKetBan, "Không tải được lời mời kết bạn. " + ThongBaoLoi(ex));
+                ClearUserList(flp_LoiMoiKetBan);
+                ShowListStatus(flp_LoiMoiKetBan, "Không thể tải lời mời kết bạn. " + ex.Message);
+            }
+            finally
+            {
+                loadingFriendRequests = false;
             }
         }
 
-        private async Task HanhDongLoiMoiAsync(Func<Task<ResultDto>> action)
+        private async System.Threading.Tasks.Task<Panel> AddFriendUserRowAsync(UserDto user, FlowLayoutPanel list, int reservedActionWidth)
         {
-            if (await ThucHienAsync(action))
-            {
-                await TaiLoiMoiKetBanAsync();
-                await TaiDanhSachBanBeAsync();
-            }
-        }
-
-        /// <summary>Gọi API, báo lỗi nếu có. Trả về true nếu thành công.</summary>
-        private static async Task<bool> ThucHienAsync(Func<Task<ResultDto>> action)
-        {
-            try
-            {
-                var result = await action();
-                if (result.Code == "FRIEND_ADDED")
-                    MessageBox.Show(result.Message, "Zalu", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ThongBaoLoi(ex), "Zalu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
-            }
-        }
-
-        // ================================================================ VẼ GIAO DIỆN
-
-        private static void BatDauVe(FlowLayoutPanel flp)
-        {
-            flp.SuspendLayout();
-            while (flp.Controls.Count > 0)
-                flp.Controls[0].Dispose();
-        }
-
-        private static void KetThucVe(FlowLayoutPanel flp) => flp.ResumeLayout();
-
-        private static void VeThongBao(FlowLayoutPanel flp, string text)
-        {
-            BatDauVe(flp);
-            flp.Controls.Add(TaoGhiChu(text));
-            KetThucVe(flp);
-        }
-
-        private static int RowWidth(FlowLayoutPanel flp) =>
-            Math.Max(360, flp.ClientSize.Width - flp.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 4);
-
-        private static Label TaoTieuMuc(FlowLayoutPanel flp, string text) => new()
-        {
-            AutoSize = false,
-            Size = new Size(RowWidth(flp), 30),
-            Text = text,
-            Font = FontTieuMuc,
-            ForeColor = AppColors.TextPrimary,
-            TextAlign = ContentAlignment.BottomLeft,
-            Margin = new Padding(0, 10, 0, 4),
-            UseMnemonic = false
-        };
-
-        private static Label TaoGhiChu(string text) => new()
-        {
-            AutoSize = true,
-            MaximumSize = new Size(800, 0),
-            Text = text,
-            Font = FontTinCuoi,
-            ForeColor = AppColors.TextSecondary,
-            Margin = new Padding(0, 4, 0, 8),
-            UseMnemonic = false
-        };
-
-        private static Button TaoNut(string text, bool primary, Func<Task> onClick)
-        {
-            var button = new Button
-            {
-                Text = text,
-                Size = new Size(110, 36),
-                FlatStyle = FlatStyle.Flat,
-                Font = FontNut,
-                BackColor = primary ? AppColors.Primary : AppColors.Surface,
-                ForeColor = primary ? Color.White : AppColors.TextPrimary,
-                Cursor = Cursors.Hand,
-                UseMnemonic = false
-            };
-            button.FlatAppearance.BorderSize = primary ? 0 : 1;
-            button.FlatAppearance.BorderColor = AppColors.Border;
-            button.Click += async (s, e) =>
-            {
-                // Khoá nút trong lúc gọi API để không bấm 2 lần.
-                button.Enabled = false;
-                try { await onClick(); }
-                finally { if (!button.IsDisposed) button.Enabled = true; }   // danh sách có thể đã vẽ lại, nút cũ bị huỷ
-            };
-            return button;
-        }
-
-        /// <summary>Một dòng người dùng: avatar tròn, tên, dòng phụ, các nút bên phải.</summary>
-        private static Panel TaoDongNguoiDung(FlowLayoutPanel flp, UserDto user, string subtitle, bool online, params Button[] buttons)
-        {
-            int width = RowWidth(flp);
+            var rowWidth = Math.Max(300, list.ClientSize.Width - 38);
             var row = new Panel
             {
-                Size = new Size(width, 64),
-                Margin = new Padding(0, 0, 0, 6),
-                BackColor = AppColors.Surface,
-                BorderStyle = BorderStyle.FixedSingle
+                Width = rowWidth,
+                Height = 78,
+                BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Margin = new Padding(0, 0, 0, 10)
             };
-
-            var avatar = TaoAvatarTron(VietTat(user.DisplayName), MauAvatar(user.Username), 44);
-            avatar.Location = new Point(10, 9);
+            var avatar = new PictureBox
+            {
+                Location = new Point(14, 11),
+                Size = new Size(54, 54),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = AppColors.Selected
+            };
+            var textWidth = Math.Max(100, rowWidth - 98 - reservedActionWidth);
             row.Controls.Add(avatar);
-
-            int buttonsWidth = buttons.Length * 118;
             row.Controls.Add(new Label
             {
-                AutoSize = false,
-                AutoEllipsis = true,
-                UseMnemonic = false,
                 Text = user.DisplayName,
-                Font = FontTenPhong,
+                AutoEllipsis = true,
+                Font = new Font("Segoe UI", 11F, FontStyle.Bold),
                 ForeColor = AppColors.TextPrimary,
-                Location = new Point(66, 9),
-                Size = new Size(width - 66 - buttonsWidth - 12, 22)
+                Location = new Point(82, 16),
+                Size = new Size(textWidth, 25)
             });
             row.Controls.Add(new Label
             {
-                AutoSize = false,
+                Text = "@" + user.Username,
                 AutoEllipsis = true,
-                UseMnemonic = false,
-                Text = subtitle,
-                Font = FontTinCuoi,
-                ForeColor = online ? AppColors.Online : AppColors.TextSecondary,
-                Location = new Point(66, 33),
-                Size = new Size(width - 66 - buttonsWidth - 12, 20)
+                Font = new Font("Segoe UI", 9F),
+                ForeColor = AppColors.TextSecondary,
+                Location = new Point(83, 43),
+                Size = new Size(textWidth, 20)
             });
+            list.Controls.Add(row);
 
-            // Xếp nút từ phải sang trái (dùng for ngược, không dùng Reverse() vì .NET 10 có thể hiểu nhầm thành Span.Reverse)
-            int x = width - 12;
-            for (int i = buttons.Length - 1; i >= 0; i--)
+            if (!string.IsNullOrWhiteSpace(user.AvatarPath))
             {
-                var button = buttons[i];
-                x -= button.Width;
-                button.Location = new Point(x, 13);
-                row.Controls.Add(button);
-                x -= 8;
+                try
+                {
+                    var image = await ApiClientManager.Api.DownloadImageAsync(user.AvatarPath);
+                    if (avatar.IsDisposed) image.Dispose();
+                    else avatar.Image = image;
+                }
+                catch
+                {
+                    // Vẫn hiển thị tên nếu không tải được ảnh đại diện.
+                }
             }
             return row;
+        }
+
+        private async System.Threading.Tasks.Task AddFriendRequestRowAsync(UserDto user)
+        {
+            var row = await AddFriendUserRowAsync(user, flp_LoiMoiKetBan, 248);
+            var acceptButton = CreateRequestButton("Đồng ý", user.Username, AppColors.Primary);
+            acceptButton.Location = new Point(row.Width - 246, 18);
+            acceptButton.Click += btn_DongYKetBan_Click;
+            var rejectButton = CreateRequestButton("Từ chối", user.Username, AppColors.Danger);
+            rejectButton.Location = new Point(row.Width - 126, 18);
+            rejectButton.Click += btn_TuChoiKetBan_Click;
+            row.Controls.Add(acceptButton);
+            row.Controls.Add(rejectButton);
+        }
+
+        private async System.Threading.Tasks.Task AddSentFriendRequestRowAsync(UserDto user)
+        {
+            var row = await AddFriendUserRowAsync(user, flp_LoiMoiKetBan, 120);
+            var sentLabel = new Label
+            {
+                Text = "Đã gửi",
+                AutoSize = false,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                ForeColor = AppColors.TextSecondary,
+                BackColor = AppColors.Background,
+                Size = new Size(100, 36),
+                Location = new Point(row.Width - 116, 20)
+            };
+            row.Controls.Add(sentLabel);
+        }
+
+        private Button CreateRequestButton(string text, string username, Color color) => new Button
+        {
+            Text = text,
+            BackColor = color,
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            Size = new Size(110, 40),
+            Tag = username
+        };
+
+        private void AddListHeading(FlowLayoutPanel list, string text)
+        {
+            list.Controls.Add(new Label
+            {
+                Text = text,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+                ForeColor = AppColors.TextSecondary,
+                Margin = new Padding(0, 2, 0, 10)
+            });
+        }
+
+        private void ShowListStatus(FlowLayoutPanel list, string message)
+        {
+            list.Controls.Add(new Label
+            {
+                Text = message,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 10F),
+                ForeColor = AppColors.TextSecondary,
+                Margin = new Padding(8)
+            });
+        }
+
+        private async void btn_DongYKetBan_Click(object? sender, EventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not string username) return;
+            await UpdateFriendRequestAsync(button, username, accept: true);
+        }
+
+        private async void btn_TuChoiKetBan_Click(object? sender, EventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not string username) return;
+            await UpdateFriendRequestAsync(button, username, accept: false);
+        }
+
+        private async System.Threading.Tasks.Task UpdateFriendRequestAsync(Button button, string username, bool accept)
+        {
+            button.Enabled = false;
+            try
+            {
+                if (accept)
+                    await ApiClientManager.Api.AcceptFriendAsync(username);
+                else
+                    await ApiClientManager.Api.RejectFriendAsync(username);
+
+                friendRequestsSignature = null;
+                friendListSignature = null;
+                await LoadFriendRequestsAsync();
+                await LoadFriendsAsync();
+            }
+            catch (Exception ex)
+            {
+                button.Enabled = true;
+                MessageBox.Show(ex.Message, accept ? "Không thể chấp nhận lời mời" : "Không thể từ chối lời mời",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private async System.Threading.Tasks.Task AddFriendSearchResultAsync(UserDto user)
+        {
+            var rowWidth = Math.Max(300, flp_DanhSachban.ClientSize.Width - 38);
+            var row = new Panel
+            {
+                Width = rowWidth,
+                Height = 78,
+                BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Margin = new Padding(0, 0, 0, 10)
+            };
+            var avatar = new PictureBox
+            {
+                Location = new Point(14, 11),
+                Size = new Size(54, 54),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = AppColors.Selected
+            };
+            var name = new Label
+            {
+                Text = user.DisplayName,
+                AutoEllipsis = true,
+                Font = new Font("Segoe UI", 11F, FontStyle.Bold),
+                ForeColor = AppColors.TextPrimary,
+                Location = new Point(82, 16),
+                Size = new Size(Math.Max(100, rowWidth - 260), 25)
+            };
+            var usernameLabel = new Label
+            {
+                Text = "@" + user.Username,
+                AutoEllipsis = true,
+                Font = new Font("Segoe UI", 9F),
+                ForeColor = AppColors.TextSecondary,
+                Location = new Point(83, 43),
+                Size = new Size(Math.Max(100, rowWidth - 260), 20)
+            };
+            var addButton = new Button
+            {
+                Text = "Kết Bạn",
+                BackColor = AppColors.Primary,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+                Size = new Size(112, 40),
+                Location = new Point(rowWidth - 130, 18),
+                Tag = user.Username
+            };
+            addButton.FlatAppearance.BorderSize = 0;
+            addButton.Click += btn_GuiLoiMoiKetBan_Click;
+            row.Controls.Add(avatar);
+            row.Controls.Add(name);
+            row.Controls.Add(usernameLabel);
+            row.Controls.Add(addButton);
+            flp_DanhSachban.Controls.Add(row);
+
+            if (!string.IsNullOrWhiteSpace(user.AvatarPath))
+            {
+                try
+                {
+                    avatar.Image = await ApiClientManager.Api.DownloadImageAsync(user.AvatarPath);
+                }
+                catch
+                {
+                    // Ảnh đại diện lỗi thì vẫn giữ kết quả với ô avatar mặc định.
+                }
+            }
+        }
+
+        private async void btn_GuiLoiMoiKetBan_Click(object? sender, EventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not string username) return;
+            button.Enabled = false;
+            try
+            {
+                var result = await ApiClientManager.Api.SendFriendRequestAsync(username);
+                button.Text = result.Code == "FRIEND_ADDED" ? "Đã là bạn" : "Đã gửi";
+                button.BackColor = AppColors.Selected;
+                button.ForeColor = AppColors.Primary;
+            }
+            catch (Exception ex)
+            {
+                button.Enabled = true;
+                MessageBox.Show(ex.Message, "Không gửi được lời mời", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void ClearFriendSearchResults()
+        {
+            ClearUserList(flp_DanhSachban);
+        }
+
+        private void ClearUserList(FlowLayoutPanel list)
+        {
+            foreach (Control control in list.Controls.Cast<Control>().ToList())
+            {
+                if (control is Panel row)
+                {
+                    foreach (Control child in row.Controls)
+                    {
+                        if (child is PictureBox picture && picture.Image != null)
+                        {
+                            picture.Image.Dispose();
+                            picture.Image = null;
+                        }
+                    }
+                }
+                control.Dispose();
+            }
+            list.Controls.Clear();
+        }
+
+        private void ShowFriendSearchStatus(string message)
+        {
+            flp_DanhSachban.Controls.Add(new Label
+            {
+                Text = message,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 10F),
+                ForeColor = AppColors.TextSecondary,
+                Margin = new Padding(8)
+            });
         }
 
         // Các phương thức xử lý giao diện người dùng: chọn nút menu, chuyển panel, xử lý sự kiện click, hover, v.v.
@@ -1197,7 +1305,7 @@ namespace ClientForm
             }
         }
 
-        private void Avatar_Click(object? sender, EventArgs e)
+        private void Avatar_Click(object sender, EventArgs e)
         {
             try
             {
