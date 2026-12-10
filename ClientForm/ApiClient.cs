@@ -65,7 +65,8 @@ namespace ChatappZalu
         public string? Username { get; private set; }
         public string? DisplayName { get; private set; }
 
-        public ApiClient(string baseUrl = "http://127.0.0.1:5000")
+        public ApiClient(string baseUrl = "http://127.0.0.1:5000")//để cái này nếu muốn tự test trên máy, xuống chỉnh public static ApiClient Api { get; } theo tương ứng
+        //public ApiClient(string baseUrl = "https://peterson-statistics-maximum-notified.trycloudflare.com") //để cái này để kết nối bằng cloundflare tunnel
         {
             BaseUrl = baseUrl.TrimEnd('/');
             http = new HttpClient { BaseAddress = new Uri(BaseUrl + "/"), Timeout = TimeSpan.FromSeconds(15) };
@@ -291,6 +292,7 @@ namespace ChatappZalu
     /// <summary>Một ApiClient dùng chung cho mọi Form (giống ChatClientManager).</summary>
     internal static class ApiClientManager
     {
-        public static ApiClient Api { get; } = new ApiClient("http://127.0.0.1:5000");
+        public static ApiClient Api { get; } = new ApiClient("http://127.0.0.1:5000"); //để cái này nếu muốn tự test trên máy
+        //public static ApiClient Api { get; } = new ApiClient("https://peterson-statistics-maximum-notified.trycloudflare.com"); //để cái này để kết nối qua cloundflare tunnel
     }
 }
