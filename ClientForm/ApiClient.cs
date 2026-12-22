@@ -191,8 +191,13 @@ namespace ChatappZalu
         public Task<RoomDetailDto> AddMemberAsync(string roomId, string username) =>
             SendAsync<RoomDetailDto>(HttpMethod.Post, $"api/rooms/{roomId}/members", new { username });
 
+        public Task<RoomDetailDto> RemoveAdminAsync(string roomId) =>
+            SendAsync<RoomDetailDto>(HttpMethod.Post, $"api/rooms/{roomId}/removeAdmin");
         public Task<RoomDetailDto> UploadRoomAvatarAsync(string roomId, string imagePath) =>
             UploadAsync<RoomDetailDto>($"api/rooms/{roomId}/avatar", imagePath, null);
+
+        public Task<RoomDetailDto> AddAdminAsync(string roomId, string username) =>
+                SendAsync<RoomDetailDto>(HttpMethod.Post, $"api/rooms/{roomId}/members/{Uri.EscapeDataString(username)}/admin");
 
         public Task<RoomDetailDto> RemoveMemberAsync(string roomId, string username) =>
             SendAsync<RoomDetailDto>(HttpMethod.Delete, $"api/rooms/{roomId}/members/{Uri.EscapeDataString(username)}");

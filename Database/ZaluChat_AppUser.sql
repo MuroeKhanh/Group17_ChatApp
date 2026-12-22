@@ -16,7 +16,7 @@
 USE master;
 GO
 
-DECLARE @AppPassword NVARCHAR(128) = N'DOI_MAT_KHAU_NAY';   -- <== ĐỔI TRƯỚC KHI CHẠY
+DECLARE @AppPassword NVARCHAR(128) = N'123Khanh@';   -- <== ĐỔI TRƯỚC KHI CHẠY
 
 IF @AppPassword = N'DOI_MAT_KHAU_NAY'
 BEGIN

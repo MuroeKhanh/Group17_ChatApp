@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
+using System.Reflection;
 using WebService.Data;
 using WebService.Infrastructure;
 using WebService.Models;
+using static System.Net.Mime.MediaTypeNames;
 
 namespace WebService.Controllers;
 
@@ -107,7 +109,7 @@ public class RoomsController : ApiControllerBase
         return LoadRoom(roomId);
     }
 
-    /// <summary>POST /api/rooms/group - tạo nhóm chat; người tạo là trưởng nhóm (IsAdmin).</summary>
+    /// <summary>POST /api/rooms/group - tạo nhóm chat; người tạo là quản trị nhóm (IsAdmin).</summary>
     [HttpPost("rooms/group")]
     public ActionResult<RoomDetailDto> CreateGroup(CreateGroupRequest req)
     {
@@ -129,7 +131,7 @@ public class RoomsController : ApiControllerBase
         return LoadRoom(roomId);
     }
 
-    /// <summary>PUT /api/rooms/{roomId}/name - đổi tên nhóm (trưởng nhóm).</summary>
+    /// <summary>PUT /api/rooms/{roomId}/name - đổi tên nhóm (quản trị viên).</summary>
     [HttpPut("rooms/{roomId}/name")]
     public ActionResult<RoomDetailDto> Rename(string roomId, RenameRoomRequest req)
     {
@@ -141,7 +143,7 @@ public class RoomsController : ApiControllerBase
         return LoadRoom(roomId);
     }
 
-    /// <summary>POST /api/rooms/{roomId}/avatar - đổi ảnh nhóm (form-data "file", trưởng nhóm).</summary>
+    /// <summary>POST /api/rooms/{roomId}/avatar - đổi ảnh nhóm (form-data "file", quản trị viên).</summary>
     [HttpPost("rooms/{roomId}/avatar")]
     [RequestSizeLimit(5 * 1024 * 1024)]
     public ActionResult<RoomDetailDto> UploadRoomAvatar(string roomId, IFormFile? file)
@@ -153,11 +155,13 @@ public class RoomsController : ApiControllerBase
         return LoadRoom(roomId);
     }
 
-    /// <summary>POST /api/rooms/{roomId}/members - thêm một người bạn vào nhóm (trưởng nhóm).</summary>
+    /// <summary>POST /api/rooms/{roomId}/members - thêm một người bạn vào nhóm.</summary>
     [HttpPost("rooms/{roomId}/members")]
     public ActionResult<RoomDetailDto> AddMember(string roomId, AddMemberRequest req)
     {
-        RequireGroupAdmin(roomId);
+        var membership = RequireMember(roomId);
+        if (membership.RoomType != "Group")
+            throw ApiError.BadRequest("NOT_GROUP", "Chỉ thêm thành viên vào nhóm chat.");
         var username = (req.Username ?? "").Trim();
         if (!UserExists(username)) throw ApiError.NotFound("USER_NOT_FOUND", "Không tìm thấy người dùng.");
         if (!AreFriends(Me, username)) throw ApiError.BadRequest("NOT_FRIENDS", "Chỉ thêm được bạn bè vào nhóm.");
@@ -169,7 +173,45 @@ public class RoomsController : ApiControllerBase
         return LoadRoom(roomId);
     }
 
-    /// <summary>DELETE /api/rooms/{roomId}/members/{username} - xoá thành viên khỏi nhóm (trưởng nhóm).</summary>
+    /// <summary>POST /api/rooms/{roomId}/members/{username}/admin - Trao quyền quản trị cho thành viên.</summary>
+    [HttpPost("rooms/{roomId}/members/{username}/admin")]
+    public ActionResult<RoomDetailDto> GiveAdmin(string roomId, string username)
+    {
+        RequireGroupAdmin(roomId);
+        var isAdmin = Db.Scalar("SELECT IsAdmin FROM RoomMembers WHERE RoomId = @roomId AND Username = @username", new { roomId, username });
+        if (isAdmin == null) throw ApiError.NotFound("TARGET_NOT_MEMBER", "Người này không ở trong nhóm.");
+        if ((bool)isAdmin) throw ApiError.Conflict("ALREADY_ADMIN", "Người này đã là quản trị viên.");
+
+        Db.Execute("UPDATE RoomMembers SET IsAdmin = 1 WHERE RoomId = @roomId AND Username = @username", new { roomId, username });
+        AddGroupNotice(roomId, $"đã trao quyền quản trị cho {DisplayName(username)}.");
+        return LoadRoom(roomId);
+    }
+
+    /// <summary>
+    /// POST /api/rooms/{roomId}/removeAdmin - tự từ bỏ quyền quản trị.
+    /// Nếu là quản trị viên cuối cùng thì thành viên vào sớm nhất (khác mình) lên thay.
+    /// </summary>
+    [HttpPost("rooms/{roomId}/removeAdmin")]
+    public ActionResult<RoomDetailDto> RemoveAdmin(string roomId)
+    {
+        RequireGroupAdmin(roomId);
+
+        // Chọn người thay TRƯỚC khi bỏ quyền: nếu không có ai để thay thì báo lỗi, dữ liệu chưa bị đổi.
+        string? newAdmin = null;
+        if (!Db.Exists("SELECT COUNT(*) FROM RoomMembers WHERE RoomId = @roomId AND IsAdmin = 1 AND Username <> @me", new { roomId, me = Me }))
+        {
+            newAdmin = PromoteEarliestMember(roomId, exclude: Me);
+            if (newAdmin == null)
+                throw ApiError.Conflict("LAST_MEMBER", "Nhóm chỉ còn mình bạn, không thể từ bỏ quyền quản trị.");
+        }
+
+        Db.Execute("UPDATE RoomMembers SET IsAdmin = 0 WHERE RoomId = @roomId AND Username = @me", new { roomId, me = Me });
+        AddGroupNotice(roomId, "đã từ bỏ quyền quản trị.");
+        if (newAdmin != null) AddGroupNotice(roomId, $"đã chuyển quyền quản trị cho {DisplayName(newAdmin)}.");
+        return LoadRoom(roomId);
+    }
+
+    /// <summary>DELETE /api/rooms/{roomId}/members/{username} - xoá thành viên khỏi nhóm (quản trị viên).</summary>
     [HttpDelete("rooms/{roomId}/members/{username}")]
     public ActionResult<RoomDetailDto> RemoveMember(string roomId, string username)
     {
@@ -177,13 +219,15 @@ public class RoomsController : ApiControllerBase
         if (string.Equals(username, Me, StringComparison.OrdinalIgnoreCase))
             throw ApiError.BadRequest("USE_LEAVE", "Dùng chức năng rời nhóm để tự rời.");
         var memberName = Db.Scalar("SELECT u.DisplayName FROM RoomMembers rm JOIN Users u ON u.Username = rm.Username WHERE rm.RoomId = @roomId AND rm.Username = @username", new { roomId, username })?.ToString();
+        if (Db.Exists("SELECT COUNT(*) FROM RoomMembers WHERE RoomId = @roomId AND Username = @username AND IsAdmin = 1", new { roomId, username }))
+            throw ApiError.Forbidden("TARGET_IS_ADMIN", "Không thể xóa quản trị viên khác.");
         var count = Db.Execute("DELETE FROM RoomMembers WHERE RoomId = @roomId AND Username = @username", new { roomId, username });
-        if (count == 0) throw ApiError.NotFound("NOT_MEMBER", "Người này không ở trong nhóm.");
+        if (count == 0) throw ApiError.NotFound("TARGET_NOT_MEMBER", "Người này không ở trong nhóm.");
         AddGroupNotice(roomId, $"đã xóa {memberName ?? username} khỏi nhóm.");
         return LoadRoom(roomId);
     }
 
-    /// <summary>POST /api/rooms/{roomId}/leave - rời nhóm. Trưởng nhóm rời thì người vào sớm nhất lên thay.</summary>
+    /// <summary>POST /api/rooms/{roomId}/leave - rời nhóm. Nếu quản trị viên duy nhất rời thì người vào sớm nhất lên thay.</summary>
     [HttpPost("rooms/{roomId}/leave")]
     public ActionResult<ResultDto> Leave(string roomId)
     {
@@ -196,22 +240,37 @@ public class RoomsController : ApiControllerBase
         if (!Db.Exists("SELECT COUNT(*) FROM RoomMembers WHERE RoomId = @roomId", new { roomId }))
             Db.Execute("DELETE FROM ChatRooms WHERE RoomId = @roomId", new { roomId });   // không còn ai: xoá nhóm
         else if (!Db.Exists("SELECT COUNT(*) FROM RoomMembers WHERE RoomId = @roomId AND IsAdmin = 1", new { roomId }))
-            Db.Execute(
-                "UPDATE RoomMembers SET IsAdmin = 1 WHERE RoomId = @roomId AND Username = " +
-                "(SELECT TOP 1 Username FROM RoomMembers WHERE RoomId = @roomId ORDER BY JoinedAt)",
-                new { roomId });
-
+        {
+            // Mình đã rời nhóm nên không dùng AddGroupNotice (người gửi = Me); ghi thông báo dưới tên admin mới.
+            var newAdmin = PromoteEarliestMember(roomId, exclude: Me);
+            if (newAdmin != null)
+                Db.Execute("INSERT INTO Messages (RoomId, Sender, Content) VALUES (@roomId, @newAdmin, @content)",
+                    new { roomId, newAdmin, content = "SYSTEM_NOTICE|" + DisplayName(newAdmin) + " đã được chọn làm quản trị nhóm." });
+        }
         return new ResultDto("LEFT", "Đã rời nhóm.");
     }
 
-    /// <summary>DELETE /api/rooms/{roomId} - trưởng nhóm xoá nhóm và toàn bộ dữ liệu liên quan.</summary>
+    /// <summary>DELETE /api/rooms/{roomId} - quản trị viên xoá nhóm và toàn bộ dữ liệu liên quan (chỉ khi không còn quản trị viên khác).</summary>
     [HttpDelete("rooms/{roomId}")]
     public ActionResult<ResultDto> DeleteGroup(string roomId)
     {
         RequireGroupAdmin(roomId);
+        if (Db.Exists("SELECT COUNT(*) FROM RoomMembers WHERE RoomId = @roomId AND IsAdmin = 1 AND Username <> @me",
+              new { roomId, me = Me }))
+            throw ApiError.Conflict("CANNOT_DELETE", "Nhóm còn quản trị viên khác, không thể xóa.");
+
         Db.Execute("DELETE FROM ChatRooms WHERE RoomId = @roomId", new { roomId });
         return new ResultDto("DELETED", "Đã xoá nhóm.");
     }
+
+    /// <summary>
+    /// Trao quyền quản trị cho thành viên vào nhóm sớm nhất (bỏ qua <paramref name="exclude"/>).
+    /// Một câu UPDATE ... OUTPUT nên chắc chắn trả về đúng người vừa được cập nhật. Trả về null nếu không có ai.
+    /// </summary>
+    private string? PromoteEarliestMember(string roomId, string exclude) => Db.Scalar(
+        "UPDATE RoomMembers SET IsAdmin = 1 OUTPUT INSERTED.Username WHERE RoomId = @roomId AND Username = " +
+        "(SELECT TOP 1 Username FROM RoomMembers WHERE RoomId = @roomId AND Username <> @exclude ORDER BY JoinedAt, Username)",
+        new { roomId, exclude })?.ToString();
 
     private string DisplayName(string username) => Db.Scalar("SELECT DisplayName FROM Users WHERE Username = @username", new { username })?.ToString() ?? username;
 

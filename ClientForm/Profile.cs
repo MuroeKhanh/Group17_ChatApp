@@ -29,7 +29,7 @@ namespace ClientForm
             using var path = new GraphicsPath();
             path.AddEllipse(0, 0, Avatar.Width, Avatar.Height);
             Avatar.Region = new Region(path);
-            Avatar.BackColor = MauAvatar(username);
+            Avatar.BackColor = AppColors.Border;
             Load += Profile_Load;
             FormClosed += Profile_FormClosed;
         }
@@ -43,6 +43,7 @@ namespace ClientForm
             try
             {
                 UserDto user = await ApiClientManager.Api.GetUserByUsernameAsync(_username);
+                Avatar.BackColor = MauAvatar(user.DisplayName);
                 ln_DisplayUsername.Text = user.DisplayName;
                 lb_Username.Text = "@" + user.Username;
                 txt_Info.Text = string.IsNullOrWhiteSpace(user.Bio) ? "Chưa có thông tin giới thiệu" : user.Bio;

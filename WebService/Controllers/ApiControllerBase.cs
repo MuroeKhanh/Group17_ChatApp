@@ -21,7 +21,7 @@ public abstract class ApiControllerBase : ControllerBase
 
     protected record Membership(string RoomType, bool IsAdmin);
 
-    /// <summary>Người dùng phải đang ở trong phòng; trả về loại phòng và quyền admin.</summary>
+    /// <summary>Người dùng phải đang ở trong phòng; trả về loại phòng và quyền quản trị.</summary>
     protected Membership RequireMember(string roomId)
     {
         var membership = Db.QueryFirst(
@@ -36,12 +36,12 @@ public abstract class ApiControllerBase : ControllerBase
         throw ApiError.NotFound("ROOM_NOT_FOUND", "Không tìm thấy phòng chat.");
     }
 
-    /// <summary>Chỉ admin của nhóm (RoomType = Group) mới được làm.</summary>
+    /// <summary>Chỉ quản trị viên của nhóm (RoomType = Group) mới được làm.</summary>
     protected void RequireGroupAdmin(string roomId)
     {
         var membership = RequireMember(roomId);
         if (membership.RoomType != "Group") throw ApiError.BadRequest("NOT_GROUP", "Chức năng này chỉ dành cho nhóm chat.");
-        if (!membership.IsAdmin) throw ApiError.Forbidden("NOT_ADMIN", "Chỉ trưởng nhóm mới làm được.");
+        if (!membership.IsAdmin) throw ApiError.Forbidden("NOT_ADMIN", "Chỉ quản trị viên nhóm mới làm được.");
     }
 
     protected bool AreFriends(string a, string b) => Db.Exists(

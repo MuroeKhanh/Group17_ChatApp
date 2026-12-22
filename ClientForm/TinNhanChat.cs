@@ -54,8 +54,24 @@ namespace ClientForm
         private readonly Dictionary<string, Image> avatarCache = new(StringComparer.OrdinalIgnoreCase);
         //Id tin mới nhất đã vẽ. Bên ngoài chỉ đọc được, chỉ class này mới sửa được (private set). Dùng cho GetNewMessagesAsync(roomId, afterId) khi polling.
         public long LastMessageId { get; private set; }
+        //Id tin cũ nhất đã vẽ. Dùng làm beforeId cho GetOlderMessagesAsync khi bấm "Xem tin nhắn cũ hơn".
+        public long FirstMessageId { get; private set; }
 
         public bool HasMessages => renderedMessageIds.Count > 0;
+
+        //Số tin mỗi lần tải (trùng với mặc định take = 50 của GetLatestMessagesAsync).
+        //Nhận đủ PageSize tin thì có thể còn tin cũ hơn; ít hơn là đã hết lịch sử.
+        public const int PageSize = 50;
+        private const string LoadOlderText = "⬆  Xem tin nhắn cũ hơn";
+        //Hàm tải tin cũ do form truyền vào (biết roomId), nhận beforeId và trả về danh sách tin cũ -> mới.
+        // Func<...> là kiểu biến dùng để chứa một hàm (có giá trị trả về).
+        //long (đầu vào): 1 số nguyên lớn — đây là beforeId (vì MessageId trong SQL Server là BIGINT, sang C# là long).
+        //Task<List<MessageDto>> (đầu ra): tác vụ bất đồng bộ (dùng với await) trả về danh sách tin cũ từ GetOlderMessagesAsync; dấu ? cho phép null khi chưa mở phòng hoặc đã Clear().
+        private Func<long, Task<List<MessageDto>>>? loadOlder; 
+        private Button? loadOlderButton;
+        private bool loadingOlder;
+        //Tăng mỗi lần Clear(): nếu người dùng chuyển phòng trong lúc đang tải tin cũ thì bỏ kết quả cũ đi.
+        private int generation;
 
         public TinNhanChat(FlowLayoutPanel flow, Dictionary<string, string?>? avatarPaths = null)
         {
@@ -69,10 +85,19 @@ namespace ClientForm
             flow.Controls.Clear();
             renderedMessageIds.Clear();
             LastMessageId = 0;
+            FirstMessageId = 0;
+            generation++;
+            loadingOlder = false;
+            loadOlder = null;
+            RemoveLoadOlderButton();
         }
 
         public void ShowNotice(string text)
         {
+            generation++;
+            loadingOlder = false;
+            loadOlder = null;
+            RemoveLoadOlderButton();
             flow.Controls.Clear();
             flow.Controls.Add(new Label
             {
@@ -84,15 +109,177 @@ namespace ClientForm
             });
         }
 
+        // ================================================================ XEM TIN NHẮN CŨ HƠN
+
+        /// <summary>
+        /// Gọi sau khi đã thêm các tin của lần mở phòng. Nếu lần đó nhận đủ PageSize tin thì hiện nút
+        /// "Xem tin nhắn cũ hơn" ở đầu khung chat. loader: beforeId => Api.GetOlderMessagesAsync(roomId, beforeId, PageSize).
+        /// </summary>
+        public void EnableLoadOlder(int firstPageCount, Func<long, Task<List<MessageDto>>> loader)
+        {
+            loadOlder = loader; //loadOlder sẽ trỏ vào hàm trung gian (lambda) bọc bên ngoài GetOlderMessagesAsync.
+                                //Trong đó (roomId, take) luôn cố định còn beforeId thì luôn đổi khi load lại tin cũ
+            //Nên khi gọi lại chỉ cần truyền 1 tham số thay vì 3 tham số (Lý do có loadOlder)
+            if (firstPageCount >= PageSize && FirstMessageId > 0)
+                ShowLoadOlderButton();
+        }
+
+        private void ShowLoadOlderButton()
+        {
+            if (loadOlderButton == null)
+            {
+                loadOlderButton = new Button
+                {
+                    Text = LoadOlderText,
+                    Width = GetRowWidth(),
+                    Height = 32,
+                    Margin = new Padding(4),
+                    Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                    ForeColor = AppColors.Primary,
+                    BackColor = AppColors.Surface,
+                    FlatStyle = FlatStyle.Flat,
+                    Cursor = Cursors.Hand,
+                    TabStop = false
+                };
+                loadOlderButton.FlatAppearance.BorderColor = AppColors.Border;
+                loadOlderButton.FlatAppearance.MouseOverBackColor = AppColors.Selected;
+                loadOlderButton.Click += async (s, e) => await LoadOlderAsync();
+                flow.Controls.Add(loadOlderButton);
+            }
+            flow.Controls.SetChildIndex(loadOlderButton, 0); //Luôn nằm trên cùng
+
+            //Thêm nút làm nội dung dài ra, cuộn lại xuống tin mới nhất như lúc vừa mở phòng.
+            if (flow.Controls.Count > 1)
+                flow.ScrollControlIntoView(flow.Controls[flow.Controls.Count - 1]);
+        }
+
+        private void RemoveLoadOlderButton()
+        {
+            if (loadOlderButton == null) return;
+            flow.Controls.Remove(loadOlderButton);
+            loadOlderButton.Dispose();
+            loadOlderButton = null;
+        }
+
+        private async Task LoadOlderAsync()
+        {
+            if (loadingOlder || loadOlder == null || loadOlderButton == null || FirstMessageId == 0) return;
+            loadingOlder = true;
+            int gen = generation;
+            loadOlderButton.Enabled = false;
+            loadOlderButton.Text = "Đang tải...";
+            bool keepButtonEnabled = true;
+            try
+            {
+                var older = await loadOlder(FirstMessageId); 
+                if (gen != generation || flow.IsDisposed) return; //Đã chuyển phòng / đóng form trong lúc chờ
+
+                PrependMessages(older);
+                if (older.Count < PageSize)
+                    RemoveLoadOlderButton(); //Hết lịch sử
+                else if (loadOlderButton != null)
+                    loadOlderButton.Text = LoadOlderText;
+            }
+            catch (ApiException ex) when (ex.StatusCode == 401)
+            {
+                if (gen != generation || loadOlderButton == null) return;
+                loadOlderButton.Text = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+                keepButtonEnabled = false;
+            }
+            catch (ApiException ex) when (ex.StatusCode == 403 || ex.StatusCode == 404)
+            {
+                if (gen != generation || loadOlderButton == null) return;
+                loadOlderButton.Text = "Bạn không còn ở trong cuộc trò chuyện này.";
+                keepButtonEnabled = false;
+            }
+            catch (Exception)
+            {
+                if (gen != generation || loadOlderButton == null) return;
+                loadOlderButton.Text = "Không tải được tin cũ. Bấm để thử lại";
+            }
+            finally
+            {
+                if (gen == generation)
+                {
+                    loadingOlder = false;
+                    if (loadOlderButton != null) loadOlderButton.Enabled = keepButtonEnabled;
+                }
+            }
+        }
+
+        /// <summary>Chèn các tin cũ (thứ tự cũ -> mới) lên đầu khung chat, giữ nguyên vị trí đang xem.</summary>
+        private void PrependMessages(List<MessageDto> older)
+        {
+            if (older.Count == 0) return;
+
+            //Điểm neo: dòng tin đang nằm đầu tiên (ngay dưới nút). Sau khi chèn sẽ cuộn sao cho nó đứng yên trên màn hình.
+            int insertAt = loadOlderButton != null ? 1 : 0;
+            Control? anchor = flow.Controls.Count > insertAt ? flow.Controls[insertAt] : null;
+            int anchorTopBefore = anchor?.Top ?? 0;
+
+            flow.SuspendLayout();
+            foreach (var message in older)
+            {
+                var row = CreateMessageRow(message);
+                if (row == null) continue; //Tin đã có (trùng)
+                flow.Controls.Add(row);
+                flow.Controls.SetChildIndex(row, insertAt++);
+            }
+            flow.ResumeLayout(true);
+
+            if (anchor != null)
+            {
+                int moved = anchor.Top - anchorTopBefore; //Khoảng dòng neo bị đẩy xuống
+                flow.AutoScrollPosition = new Point(0, -flow.AutoScrollPosition.Y + moved);
+            }
+        }
+
+        // ================================================================ VẼ TIN NHẮN
+
+        /// <summary>Thêm tin mới vào cuối khung chat (mở phòng, polling, vừa gửi).</summary>
         public void AddMessage(MessageDto message)
+        {
+            //Kiểm tra trước khi thêm dòng mới: nếu người dùng đang cuộn lên xem tin cũ thì không kéo tụt xuống đáy.
+            bool isMine = string.Equals(message.Sender, ApiClientManager.Api.Username, StringComparison.OrdinalIgnoreCase);
+            bool shouldScroll = isMine || IsNearBottom();
+
+            var row = CreateMessageRow(message);
+            if (row == null) return;
+
+            //Nếu khung đang chỉ có đúng một Label, tức dòng thông báo ("Chưa có tin nhắn..."), thì xóa nó trước.
+            //Mỗi tin là một Panel nên chỉ có thông báo mới là Label. Làm cho cả tin hệ thống.
+            if (flow.Controls.Count == 1 && flow.Controls[0] is Label notice)
+            {
+                flow.Controls.Clear();
+                notice.Dispose();
+                shouldScroll = true;
+            }
+
+            flow.Controls.Add(row);
+            if (shouldScroll)
+                flow.ScrollControlIntoView(row);
+        }
+
+        private bool IsNearBottom()
+        {
+            if (flow.Controls.Count == 0 || flow.ClientSize.Height <= 0) return true;
+            var last = flow.Controls[flow.Controls.Count - 1];
+            return last.Bottom <= flow.ClientSize.Height + 120;
+        }
+
+        /// <summary>Tạo control cho 1 tin (chưa thêm vào flow). Trả về null nếu tin đã được vẽ.</summary>
+        private Control? CreateMessageRow(MessageDto message)
         {
             //Chặn trùng và cập nhật id
             if (!renderedMessageIds.Add(message.MessageId))
-                return;
+                return null;
 
             //Cập nhật id lớn nhất để lần polling sau chỉ lấy tin mới hơn.
             if (message.MessageId > LastMessageId)
                 LastMessageId = message.MessageId;
+            //Cập nhật id nhỏ nhất để lần "Xem tin nhắn cũ hơn" sau lấy tiếp từ đây.
+            if (FirstMessageId == 0 || message.MessageId < FirstMessageId)
+                FirstMessageId = message.MessageId;
 
             const string systemPrefix = "SYSTEM_NOTICE|";
             const string previousSystemPrefix = "\u001FSYS:";
@@ -114,14 +301,8 @@ namespace ClientForm
                     Font = SystemNoticeFont, ForeColor = AppColors.TextSecondary, BackColor = Color.Transparent,
                     Padding = new Padding(8, 4, 8, 4)
                 });
-                flow.Controls.Add(notice);
-                return;
+                return notice;
             }
-
-            //Nếu khung đang chỉ có đúng một Label, tức dòng thông báo, thì xóa nó trước khi thêm tin thật.
-            //Mỗi tin là một Panel nên chỉ có thông báo mới là Label.
-            if (flow.Controls.Count == 1 && flow.Controls[0] is Label)
-                flow.Controls.Clear();
 
             //Tính kích thước và phân loại
             int rowWidth = GetRowWidth(); //Chiều rộng một dòng.
@@ -285,10 +466,6 @@ namespace ClientForm
             row.Controls.Add(delete);
             row.Tag = new MessageRowLayout(isMine, bubble, avatar, delete); //Cất thông tin vào Tag để Relayout() lấy lại khi căn vị trí.
 
-            ////Thêm dòng tin nhắn vào khung chat (flow)
-            flow.Controls.Add(row);
-            flow.ScrollControlIntoView(row);//Tự động cuộn xuống khi tin nhắn mới xuất hiện
-
             //Nếu user có ảnh thì tải lên thay vì chữ cái 
             if (avatarPaths.TryGetValue(message.Sender, out string? avatarPath) && !string.IsNullOrWhiteSpace(avatarPath))
                 _ = LoadAvatarAsync(avatar, initials, avatarPath); //Chạy ngầm, không chờ kết quả để giao diện không bị đứng.
@@ -330,6 +507,7 @@ namespace ClientForm
                     delete.Enabled = true;
                 }
             };
+            return row;
         }
 
         private void XoaTinNhan(Panel row, Panel bubble, Button delete)
@@ -386,6 +564,11 @@ namespace ClientForm
             int rowWidth = GetRowWidth();
             foreach (Control control in flow.Controls)
             {
+                if (control == loadOlderButton)
+                {
+                    control.Width = rowWidth;
+                    continue;
+                }
                 if (control is not Panel row || row.Tag is not MessageRowLayout layout)
                     continue;
 

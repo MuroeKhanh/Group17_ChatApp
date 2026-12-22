@@ -358,7 +358,7 @@ namespace ClientForm
             try
             {
                 var room = await ApiClientManager.Api.GetRoomAsync(roomId);
-                var messages = await ApiClientManager.Api.GetLatestMessagesAsync(roomId);
+                var messages = await ApiClientManager.Api.GetLatestMessagesAsync(roomId, TinNhanChat.PageSize);
                 if (version != roomOpenVersion) return;   // người dùng đã bấm sang phòng khác trong lúc chờ
 
                 privateMemberAvatarPaths.Clear();
@@ -372,6 +372,9 @@ namespace ClientForm
                 XoaKhungChatRieng(); // xoá tin cũ (Dispose control cũ) trước khi thêm tin mới
                 foreach (var message in messages)
                     privateChat.AddMessage(message);
+                // Nhận đủ 1 trang (50 tin) thì hiện nút "Xem tin nhắn cũ hơn" ở đầu khung chat
+                privateChat.EnableLoadOlder(messages.Count,
+                    beforeId => ApiClientManager.Api.GetOlderMessagesAsync(roomId, beforeId, TinNhanChat.PageSize));
                 if (messages.Count == 0)
                     privateChat.ShowNotice(room.RoomType == "Private"
                         ? "Chưa có tin nhắn. Hãy gửi lời chào tới " + lb_TenUser.Text + "!"
@@ -460,16 +463,23 @@ namespace ClientForm
             var members = new ToolStripMenuItem("Quản lý thành viên");
             var rename = new ToolStripMenuItem("Đổi tên nhóm", null, async (_, _) => await DoiTenNhomAsync());
             var avatar = new ToolStripMenuItem("Đổi hình nhóm", null, async (_, _) => await DoiAnhNhomAsync());
-            var add = new ToolStripMenuItem("Thêm thành viên", null, async (_, _) => await ThemThanhVienAsync());
+            //var add = new ToolStripMenuItem("Thêm thành viên", null, async (_, _) => await ThemThanhVienAsync());
+            var addAdmin = new ToolStripMenuItem("Thêm quyền quản trị cho người dùng", null, async (_, _) => await ThemQuyenAdminAsync());
             var remove = new ToolStripMenuItem("Xóa thành viên", null, async (_, _) => await XoaThanhVienAsync());
             customize.DropDownItems.Add(avatar);
             customize.DropDownItems.Add(rename);
-            members.DropDownItems.Add(add);
+            //members.DropDownItems.Add(add);
             members.DropDownItems.Add(remove);
-            if (!room.IAmAdmin) { customize.Enabled = false; members.Enabled = false; }
+            members.DropDownItems.Add(addAdmin);
+            if (!room.IAmAdmin) { customize.Enabled = false; members.Enabled = false; };
             menu.Items.Add(customize);
             menu.Items.Add(members);
             menu.Items.Add(new ToolStripSeparator());
+            if (room.IAmAdmin)
+            {
+                menu.Items.Add(new ToolStripMenuItem("Từ bỏ quyền quản trị của tôi", null, async (_, _) => await TuBoQuyenAdminAsync()));
+            }
+            menu.Items.Add(new ToolStripMenuItem("Thêm thành viên", null, async (_, _) => await ThemThanhVienAsync()));
             menu.Items.Add(new ToolStripMenuItem("Rời nhóm", null, async (_, _) => await RoiHoacXoaNhomAsync(false)));
             if (room.IAmAdmin)
                 menu.Items.Add(new ToolStripMenuItem("Xóa nhóm", null, async (_, _) => await RoiHoacXoaNhomAsync(true)));
@@ -503,6 +513,25 @@ namespace ClientForm
                 if (username != null) await CapNhatNhomAsync(() => ApiClientManager.Api.AddMemberAsync(currentRoomDetail.RoomId, username));
             }
             catch (Exception ex) { BaoLoiNhom(ex); }
+        }
+
+        private async Task ThemQuyenAdminAsync()
+        {
+            if (currentRoomDetail == null) return;
+            var candidates = currentRoomDetail.Members.Where(m => !m.Username.Equals(ApiClientManager.Api.Username, StringComparison.OrdinalIgnoreCase) 
+                                                                  && !m.IsAdmin).Select(m => (m.Username, m.DisplayName)).ToList();
+            string? username = ChonNguoiDung("Thêm quyền Admin", candidates);
+            if (username == null) return;
+            if (MessageBox.Show($"Thêm quyền cho {username}?", "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            await CapNhatNhomAsync(() => ApiClientManager.Api.AddAdminAsync(currentRoomDetail.RoomId, username));
+        }
+
+        private async Task TuBoQuyenAdminAsync()
+        {
+            if (currentRoomDetail == null) return;
+            if (MessageBox.Show($"Xác nhận từ bỏ quyền quản trị nhóm của bạn?", "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            await CapNhatNhomAsync(() => ApiClientManager.Api.RemoveAdminAsync(currentRoomDetail.RoomId));
         }
 
         private async Task XoaThanhVienAsync()
@@ -655,6 +684,7 @@ namespace ClientForm
             {
                 privateChatTimer.Stop();
                 roomListTimer.Stop();
+                heartBeatTimer.Stop();
                 MessageBox.Show("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", "Phiên hết hạn",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
@@ -793,6 +823,7 @@ namespace ClientForm
                 "INVALID_MESSAGE" => "Tin nhắn phải từ 1 đến 2000 ký tự.",
                 "FILE_TOO_LARGE" => "Tệp quá lớn (tối đa 20MB).",
                 "FILE_NOT_ALLOWED" => "Loại tệp này không được gửi.",
+                "CANNOT_DELETE" => "Nhóm còn quản trị viên khác, không thể xóa.",
                 "CANNOT_CONNECT" or "TIMEOUT" => "Không kết nối được WebService.",
                 _ when api.StatusCode == 401 => "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
                 _ => api.Message

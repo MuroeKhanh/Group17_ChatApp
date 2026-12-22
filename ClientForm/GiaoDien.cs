@@ -23,6 +23,7 @@ namespace ClientForm
         private bool globalChatLoaded;
         private bool pollingGlobalMessages;
         private bool sendingGlobalMessage;
+        private bool sendingHeartbeat;
         private int globalRoomMemberCount;
 
         public GiaoDien()
@@ -47,12 +48,15 @@ namespace ClientForm
             if (globalChatLoaded) globalChatTimer.Start();
             await TaiDanhSachTroChuyenAsync(showError: false);
             roomListTimer.Start();
+            heartBeatTimer.Start();
         }
 
         private void GiaoDien_FormClosed(object? sender, FormClosedEventArgs e)
         {
             globalChatTimer.Stop();
             globalChatTimer.Dispose();
+            heartBeatTimer.Stop();
+            heartBeatTimer.Dispose();
             globalchat.Dispose();
             DungNhanTinRieng();
         }
@@ -67,7 +71,7 @@ namespace ClientForm
             try
             {
                 var room = await ApiClientManager.Api.GetRoomAsync(GlobalRoomId);
-                var messages = await ApiClientManager.Api.GetLatestMessagesAsync(GlobalRoomId);
+                var messages = await ApiClientManager.Api.GetLatestMessagesAsync(GlobalRoomId, TinNhanChat.PageSize);
 
                 lb_TenNhom.Text = room.RoomName;
                 globalRoomMemberCount = room.Members.Count;
@@ -79,7 +83,10 @@ namespace ClientForm
 
                 foreach (var message in messages)
                     globalchat.AddMessage(message);
-
+                // Nhận đủ 1 trang (50 tin) thì hiện nút "Xem tin nhắn cũ hơn" ở đầu khung chat
+                globalchat.EnableLoadOlder(messages.Count,
+                    beforeId => ApiClientManager.Api.GetOlderMessagesAsync(GlobalRoomId, beforeId, TinNhanChat.PageSize));
+                    // Lambda gói sẵn GlobalRoomId và PageSize, chỉ sẵn chỗ đặt beforeId ở vị trí tham số thứ 2 khi gọi loadOlder(beforeId).
                 globalChatLoaded = true;
                 if (messages.Count == 0)
                     globalchat.ShowNotice("Chưa có tin nhắn. Hãy gửi lời chào đầu tiên!");
@@ -126,6 +133,7 @@ namespace ClientForm
                 if (ex.StatusCode == 401)
                 {
                     globalChatTimer.Stop();
+                    heartBeatTimer.Stop();
                     MessageBox.Show(
                         "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
                         "Phiên hết hạn",
@@ -148,80 +156,27 @@ namespace ClientForm
         }
 
 
-        private bool IsImageFile(string? fileName)
+        private async void HeartBeatTimer_Tick(object sender, EventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(fileName))
-                return false;
-
-            string extension = Path.GetExtension(fileName).ToLowerInvariant();
-
-            string[] imageExtensions = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp" };
-
-            return imageExtensions.Contains(extension);
-        }
-
-        private async Task LoadMessageImageAsync(PictureBox picture, Label loadingLabel, string filePath)
-        {
+            if (sendingHeartbeat) return;
+            sendingHeartbeat = true;
             try
             {
-                Image image = await ApiClientManager.Api.DownloadImageAsync(filePath);
-
-                if (IsDisposed || picture.IsDisposed)
-                {
-                    image.Dispose();
-                    return;
-                }
-                picture.Image = image;
-                loadingLabel.Visible = false;
+                await ApiClientManager.Api.HeartbeatAsync();
             }
-            catch (Exception)
+            catch (ApiException ex) when (ex.StatusCode == 401)
             {
-                if (!picture.IsDisposed && !loadingLabel.IsDisposed)
-                {
-                    loadingLabel.Text = "Không thể tải hình ảnh.";
-                    loadingLabel.ForeColor = Color.Red;
-                }
+                heartBeatTimer.Stop();
+            }
+            catch
+            {
+            }
+            finally
+            {
+                sendingHeartbeat = false;
             }
         }
 
-        private async Task DownloadMessageFileAsync(string filePath, string fileName)
-        {
-            try
-            {
-                using SaveFileDialog dialog = new SaveFileDialog();
-
-                dialog.Title = "Lưu tệp đính kèm";
-                dialog.FileName = Path.GetFileName(fileName);
-                dialog.Filter = "Tất cả tệp|*.*";
-                dialog.OverwritePrompt = true;
-
-                if (dialog.ShowDialog() != DialogResult.OK)
-                    return;
-
-                byte[] data = await ApiClientManager.Api.DownloadFileAsync(filePath);
-
-                await File.WriteAllBytesAsync(
-                    dialog.FileName,
-                    data
-                );
-
-                MessageBox.Show(
-                    "Tải tệp thành công!\n" + dialog.FileName,
-                    "Thông báo",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information
-                );
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    "Không thể tải tệp.\n" + ex.Message,
-                    "Lỗi tải tệp",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error
-                );
-            }
-        }
 
         private async void btn_DinhKemNhom_Click(object sender, EventArgs e)
         {
@@ -369,48 +324,6 @@ namespace ClientForm
             await LoadAccountProfileAsync();
         }
 
-
-        /*private void HienThiPhongChatTong()
-        {
-            Panel item = new Panel();
-
-            item.Width = flp_DanhSachChat.ClientSize.Width - 5;
-            item.Height = 65;
-            item.BackColor = Color.White;
-            item.Margin = new Padding(0, 0, 0, 5);
-            item.Cursor = Cursors.Hand;
-
-            Label lbTenPhong = new Label();
-            lbTenPhong.Text = "Nhóm chat tổng";
-            lbTenPhong.Font = new Font("Segoe UI", 10, FontStyle.Bold);
-            lbTenPhong.Location = new Point(15, 10);
-            lbTenPhong.AutoSize = true;
-
-            Label lbMoTa = new Label();
-            lbMoTa.Text = "Tất cả mọi người";
-            lbMoTa.Font = new Font("Segoe UI", 8);
-            lbMoTa.ForeColor = Color.Gray;
-            lbMoTa.Location = new Point(15, 35);
-            lbMoTa.AutoSize = true;
-
-            item.Controls.Add(lbTenPhong);
-            item.Controls.Add(lbMoTa);
-
-            flp_DanhSachChat.Controls.Add(item);
-        }*/
-
-        private void pnl_Chatting_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
-
-        private void pnl_List_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
-
-
-
         private async void btn_LogOut_Click(object sender, EventArgs e)
         {
             if (logoutRequestPending)
@@ -421,6 +334,10 @@ namespace ClientForm
 
             try
             {
+                heartBeatTimer.Stop();
+                globalChatTimer.Stop();
+                privateChatTimer.Stop();
+                roomListTimer.Stop();
                 await ApiClientManager.Api.LogoutAsync();
 
                 MessageBox.Show(
@@ -491,6 +408,7 @@ namespace ClientForm
                 txt_EditUser.Text = user.Username;
                 txt_EditUser.ReadOnly = true;
                 txt_EditInfo.Text = user.Bio ?? "";
+                Avatar.BackColor = MauAvatar(user.DisplayName);
                 string displayName;
                 string[] parts = user.DisplayName.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length > 1)
@@ -503,7 +421,7 @@ namespace ClientForm
                     Text = displayName,
                     TextAlign = ContentAlignment.MiddleCenter,
                     Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-                    ForeColor = Color.FromArgb(30, 41, 59),
+                    ForeColor = Color.White,
                     BackColor = Color.Transparent
                 };
                 initials.Click += Avatar_Click;

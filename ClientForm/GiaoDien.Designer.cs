@@ -114,6 +114,7 @@
             btn_ThemBanBe = new Button();
             lb_TieuDeBanBe = new Label();
             globalChatTimer = new System.Windows.Forms.Timer(components);
+            heartBeatTimer = new System.Windows.Forms.Timer(components);
             pnl_Menu.SuspendLayout();
             pnl_Chat.SuspendLayout();
             pnl_HoiThoaiCaNhan.SuspendLayout();
@@ -1119,6 +1120,11 @@
             globalChatTimer.Interval = 2000;
             globalChatTimer.Tick += globalChatTimer_Tick;
             // 
+            // heartBeatTimer
+            // 
+            heartBeatTimer.Interval = 30000;
+            heartBeatTimer.Tick += HeartBeatTimer_Tick;
+            // 
             // GiaoDien
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
@@ -1256,5 +1262,6 @@
         private TextBox txt_XacNhanMatKhauDoiEmail;
         private Label lb_XacNhanMatKhauDoiEmail;
         private Button btn_TaoNhom;
+        private System.Windows.Forms.Timer heartBeatTimer;
     }
 }

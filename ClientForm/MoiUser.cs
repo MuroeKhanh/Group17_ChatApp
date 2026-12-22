@@ -40,7 +40,7 @@ namespace ClientForm
         private void LoadMuc()
         {
             BoTron(Avatar);
-            Avatar.BackColor = MauAvatar(user.Username);
+            Avatar.BackColor = MauAvatar(user.DisplayName);
             Avatar.Controls.Add(new Label
             {
                 Text = VietTat(user.DisplayName),
