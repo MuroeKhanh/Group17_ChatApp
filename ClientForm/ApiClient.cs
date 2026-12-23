@@ -46,7 +46,7 @@ namespace ChatappZalu
     public record MeDto(UserDto User, string Email, DateTime CreatedAt);
     public record SearchResultDto(UserDto User, string Relation);
     public record FriendRequestsDto(List<UserDto> Received, List<UserDto> Sent);
-    public record SessionDto(string TokenPreview, string? Device, DateTime LoginAt, DateTime ExpiresAt, bool IsCurrent);
+    public record SessionDto(string SessionId, string TokenPreview, string? Device, DateTime LoginAt, DateTime ExpiresAt, bool IsCurrent);
     public record RoomDto(string RoomId, string RoomName, string RoomType, string? AvatarPath, int MemberCount,
         string? LastMessage, string? LastSender, DateTime? LastMessageAt, bool? OtherIsOnline);
     public record MemberDto(string Username, string DisplayName, string? AvatarPath, bool IsAdmin, bool IsOnline);
@@ -130,6 +130,9 @@ namespace ChatappZalu
             SendAsync<ResultDto>(HttpMethod.Post, "api/auth/reset-password", new { email, code, newPassword });
 
         public Task<List<SessionDto>> GetSessionsAsync() => SendAsync<List<SessionDto>>(HttpMethod.Get, "api/auth/sessions");
+
+        public Task<ResultDto> LogoutSessionAsync(string sessionId) =>
+            SendAsync<ResultDto>(HttpMethod.Delete, "api/auth/sessions/" + Uri.EscapeDataString(sessionId));
 
         public Task<ResultDto> LogoutOtherDevicesAsync() => SendAsync<ResultDto>(HttpMethod.Delete, "api/auth/sessions/others");
 

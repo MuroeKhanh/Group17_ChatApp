@@ -173,6 +173,7 @@ Mọi yêu cầu (trừ đăng ký, đăng nhập, quên mật khẩu) phải c�
 | **6. Cài đặt** | POST | `/api/users/me/avatar` | form-data `file` |
 | | PUT | `/api/users/me/email` | `{newEmail, password}` |
 | | GET | `/api/auth/sessions` | các thiết bị đang đăng nhập |
+| | DELETE | `/api/auth/sessions/{sessionId}` | đăng xuất 1 thiết bị cụ thể |
 | | DELETE | `/api/auth/sessions/others` | đăng xuất thiết bị khác |
 
 ## Nối vào ClientForm

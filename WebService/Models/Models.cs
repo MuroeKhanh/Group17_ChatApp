@@ -89,7 +89,7 @@ public record UserDto(string Username, string DisplayName, string? Bio, string? 
 
 public record LoginResponse(string Token, string Username, string DisplayName, string Email, DateTime ExpiresAt);
 
-public record SessionDto(string TokenPreview, string? Device, DateTime LoginAt, DateTime ExpiresAt, bool IsCurrent);
+public record SessionDto(string SessionId, string TokenPreview, string? Device, DateTime LoginAt, DateTime ExpiresAt, bool IsCurrent);
 
 public record SearchResultDto(UserDto User, string Relation);   // FRIEND | SENT | RECEIVED | NONE
 

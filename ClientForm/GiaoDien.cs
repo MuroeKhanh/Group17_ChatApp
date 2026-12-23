@@ -86,7 +86,7 @@ namespace ClientForm
                 // Nhận đủ 1 trang (50 tin) thì hiện nút "Xem tin nhắn cũ hơn" ở đầu khung chat
                 globalchat.EnableLoadOlder(messages.Count,
                     beforeId => ApiClientManager.Api.GetOlderMessagesAsync(GlobalRoomId, beforeId, TinNhanChat.PageSize));
-                    // Lambda gói sẵn GlobalRoomId và PageSize, chỉ sẵn chỗ đặt beforeId ở vị trí tham số thứ 2 khi gọi loadOlder(beforeId).
+                // Lambda gói sẵn GlobalRoomId và PageSize, chỉ sẵn chỗ đặt beforeId ở vị trí tham số thứ 2 khi gọi loadOlder(beforeId).
                 globalChatLoaded = true;
                 if (messages.Count == 0)
                     globalchat.ShowNotice("Chưa có tin nhắn. Hãy gửi lời chào đầu tiên!");
@@ -819,6 +819,14 @@ namespace ClientForm
         private async void btn_TaoNhom_Click(object sender, EventArgs e)
         {
             await MoFormTaoNhomAsync();
+        }
+
+        private void lk_MoPhienDangNhap_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+        {
+            using var form = new Session(ApiClientManager.Api, ApiClientManager.Api.Username);
+            form.ShowDialog(this);
+            if (form.PhienHetHan)
+                heartBeatTimer.Stop();
         }
     }
 }

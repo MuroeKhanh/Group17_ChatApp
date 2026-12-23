@@ -115,6 +115,8 @@
             lb_TieuDeBanBe = new Label();
             globalChatTimer = new System.Windows.Forms.Timer(components);
             heartBeatTimer = new System.Windows.Forms.Timer(components);
+            lb_PhienDangNhap = new Label();
+            lk_MoPhienDangNhap = new LinkLabel();
             pnl_Menu.SuspendLayout();
             pnl_Chat.SuspendLayout();
             pnl_HoiThoaiCaNhan.SuspendLayout();
@@ -564,8 +566,8 @@
             // pnl_Setting
             // 
             pnl_Setting.BackColor = Color.FromArgb(241, 245, 249);
-            pnl_Setting.Controls.Add(pnl_TaiKhoan);
             pnl_Setting.Controls.Add(pnl_BaoMat);
+            pnl_Setting.Controls.Add(pnl_TaiKhoan);
             pnl_Setting.Controls.Add(pnl_DanhMucCaiDat);
             pnl_Setting.Dock = DockStyle.Fill;
             pnl_Setting.Location = new Point(125, 0);
@@ -760,6 +762,8 @@
             // 
             pnl_BaoMat.BackColor = Color.White;
             pnl_BaoMat.BorderStyle = BorderStyle.FixedSingle;
+            pnl_BaoMat.Controls.Add(lk_MoPhienDangNhap);
+            pnl_BaoMat.Controls.Add(lb_PhienDangNhap);
             pnl_BaoMat.Controls.Add(txt_XacNhanMatKhauDoiEmail);
             pnl_BaoMat.Controls.Add(lb_XacNhanMatKhauDoiEmail);
             pnl_BaoMat.Controls.Add(btn_DoiEmail);
@@ -784,7 +788,7 @@
             // txt_XacNhanMatKhauDoiEmail
             // 
             txt_XacNhanMatKhauDoiEmail.Font = new Font("Segoe UI", 12F);
-            txt_XacNhanMatKhauDoiEmail.Location = new Point(295, 440);
+            txt_XacNhanMatKhauDoiEmail.Location = new Point(293, 405);
             txt_XacNhanMatKhauDoiEmail.Name = "txt_XacNhanMatKhauDoiEmail";
             txt_XacNhanMatKhauDoiEmail.Size = new Size(314, 29);
             txt_XacNhanMatKhauDoiEmail.TabIndex = 14;
@@ -793,7 +797,7 @@
             // 
             lb_XacNhanMatKhauDoiEmail.AutoSize = true;
             lb_XacNhanMatKhauDoiEmail.Font = new Font("Segoe UI", 12F);
-            lb_XacNhanMatKhauDoiEmail.Location = new Point(77, 443);
+            lb_XacNhanMatKhauDoiEmail.Location = new Point(75, 408);
             lb_XacNhanMatKhauDoiEmail.Name = "lb_XacNhanMatKhauDoiEmail";
             lb_XacNhanMatKhauDoiEmail.Size = new Size(141, 21);
             lb_XacNhanMatKhauDoiEmail.TabIndex = 13;
@@ -806,7 +810,7 @@
             btn_DoiEmail.FlatStyle = FlatStyle.Flat;
             btn_DoiEmail.Font = new Font("Segoe UI", 13F, FontStyle.Bold);
             btn_DoiEmail.ForeColor = Color.White;
-            btn_DoiEmail.Location = new Point(78, 495);
+            btn_DoiEmail.Location = new Point(76, 460);
             btn_DoiEmail.Name = "btn_DoiEmail";
             btn_DoiEmail.Size = new Size(175, 39);
             btn_DoiEmail.TabIndex = 12;
@@ -819,7 +823,7 @@
             // txt_EmailMoi
             // 
             txt_EmailMoi.Font = new Font("Segoe UI", 12F);
-            txt_EmailMoi.Location = new Point(296, 376);
+            txt_EmailMoi.Location = new Point(294, 341);
             txt_EmailMoi.Name = "txt_EmailMoi";
             txt_EmailMoi.Size = new Size(314, 29);
             txt_EmailMoi.TabIndex = 11;
@@ -828,7 +832,7 @@
             // 
             lb_EmailMoi.AutoSize = true;
             lb_EmailMoi.Font = new Font("Segoe UI", 12F);
-            lb_EmailMoi.Location = new Point(78, 379);
+            lb_EmailMoi.Location = new Point(76, 344);
             lb_EmailMoi.Name = "lb_EmailMoi";
             lb_EmailMoi.Size = new Size(80, 21);
             lb_EmailMoi.TabIndex = 10;
@@ -841,7 +845,7 @@
             btn_DoiMatKhau.FlatStyle = FlatStyle.Flat;
             btn_DoiMatKhau.Font = new Font("Segoe UI", 13F, FontStyle.Bold);
             btn_DoiMatKhau.ForeColor = Color.White;
-            btn_DoiMatKhau.Location = new Point(78, 277);
+            btn_DoiMatKhau.Location = new Point(78, 241);
             btn_DoiMatKhau.Name = "btn_DoiMatKhau";
             btn_DoiMatKhau.Size = new Size(175, 39);
             btn_DoiMatKhau.TabIndex = 9;
@@ -854,7 +858,7 @@
             // txt_XacNhanMatKhau
             // 
             txt_XacNhanMatKhau.Font = new Font("Segoe UI", 12F);
-            txt_XacNhanMatKhau.Location = new Point(296, 204);
+            txt_XacNhanMatKhau.Location = new Point(296, 198);
             txt_XacNhanMatKhau.Name = "txt_XacNhanMatKhau";
             txt_XacNhanMatKhau.Size = new Size(314, 29);
             txt_XacNhanMatKhau.TabIndex = 8;
@@ -862,7 +866,7 @@
             // txt_MatKhauMoi
             // 
             txt_MatKhauMoi.Font = new Font("Segoe UI", 12F);
-            txt_MatKhauMoi.Location = new Point(296, 159);
+            txt_MatKhauMoi.Location = new Point(296, 153);
             txt_MatKhauMoi.Name = "txt_MatKhauMoi";
             txt_MatKhauMoi.Size = new Size(314, 29);
             txt_MatKhauMoi.TabIndex = 7;
@@ -870,7 +874,7 @@
             // txt_MatKhauCu
             // 
             txt_MatKhauCu.Font = new Font("Segoe UI", 12F);
-            txt_MatKhauCu.Location = new Point(296, 115);
+            txt_MatKhauCu.Location = new Point(296, 109);
             txt_MatKhauCu.Name = "txt_MatKhauCu";
             txt_MatKhauCu.Size = new Size(314, 29);
             txt_MatKhauCu.TabIndex = 6;
@@ -879,7 +883,7 @@
             // 
             lb_XacNhanMatKhau.AutoSize = true;
             lb_XacNhanMatKhau.Font = new Font("Segoe UI", 12F);
-            lb_XacNhanMatKhau.Location = new Point(78, 212);
+            lb_XacNhanMatKhau.Location = new Point(78, 206);
             lb_XacNhanMatKhau.Name = "lb_XacNhanMatKhau";
             lb_XacNhanMatKhau.Size = new Size(175, 21);
             lb_XacNhanMatKhau.TabIndex = 5;
@@ -889,7 +893,7 @@
             // 
             lb_MatKhauMoi.AutoSize = true;
             lb_MatKhauMoi.Font = new Font("Segoe UI", 12F);
-            lb_MatKhauMoi.Location = new Point(78, 167);
+            lb_MatKhauMoi.Location = new Point(78, 161);
             lb_MatKhauMoi.Name = "lb_MatKhauMoi";
             lb_MatKhauMoi.Size = new Size(108, 21);
             lb_MatKhauMoi.TabIndex = 4;
@@ -899,7 +903,7 @@
             // 
             lb_MatKhauCu.AutoSize = true;
             lb_MatKhauCu.Font = new Font("Segoe UI", 12F);
-            lb_MatKhauCu.Location = new Point(78, 123);
+            lb_MatKhauCu.Location = new Point(78, 117);
             lb_MatKhauCu.Name = "lb_MatKhauCu";
             lb_MatKhauCu.Size = new Size(99, 21);
             lb_MatKhauCu.TabIndex = 3;
@@ -909,7 +913,7 @@
             // 
             lb_EditEmail.AutoSize = true;
             lb_EditEmail.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-            lb_EditEmail.Location = new Point(58, 344);
+            lb_EditEmail.Location = new Point(56, 309);
             lb_EditEmail.Name = "lb_EditEmail";
             lb_EditEmail.Size = new Size(84, 21);
             lb_EditEmail.TabIndex = 2;
@@ -919,7 +923,7 @@
             // 
             lb_EditMatKhau.AutoSize = true;
             lb_EditMatKhau.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-            lb_EditMatKhau.Location = new Point(58, 81);
+            lb_EditMatKhau.Location = new Point(58, 75);
             lb_EditMatKhau.Name = "lb_EditMatKhau";
             lb_EditMatKhau.Size = new Size(113, 21);
             lb_EditMatKhau.TabIndex = 1;
@@ -1125,13 +1129,35 @@
             heartBeatTimer.Interval = 30000;
             heartBeatTimer.Tick += HeartBeatTimer_Tick;
             // 
+            // lb_PhienDangNhap
+            // 
+            lb_PhienDangNhap.AutoSize = true;
+            lb_PhienDangNhap.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
+            lb_PhienDangNhap.Location = new Point(58, 537);
+            lb_PhienDangNhap.Name = "lb_PhienDangNhap";
+            lb_PhienDangNhap.Size = new Size(171, 21);
+            lb_PhienDangNhap.TabIndex = 15;
+            lb_PhienDangNhap.Text = "Các phiên đăng nhập";
+            // 
+            // lk_MoPhienDangNhap
+            // 
+            lk_MoPhienDangNhap.AutoSize = true;
+            lk_MoPhienDangNhap.Font = new Font("Segoe UI", 12F);
+            lk_MoPhienDangNhap.Location = new Point(367, 537);
+            lk_MoPhienDangNhap.Name = "lk_MoPhienDangNhap";
+            lk_MoPhienDangNhap.Size = new Size(243, 21);
+            lk_MoPhienDangNhap.TabIndex = 16;
+            lk_MoPhienDangNhap.TabStop = true;
+            lk_MoPhienDangNhap.Text = "Hiện các phiên đăng nhập hiện có";
+            lk_MoPhienDangNhap.LinkClicked += lk_MoPhienDangNhap_LinkClicked;
+            // 
             // GiaoDien
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
             ClientSize = new Size(1048, 607);
-            Controls.Add(pnl_Chat);
             Controls.Add(pnl_Setting);
+            Controls.Add(pnl_Chat);
             Controls.Add(pnl_Friend);
             Controls.Add(pnl_Menu);
             Name = "GiaoDien";
@@ -1263,5 +1289,7 @@
         private Label lb_XacNhanMatKhauDoiEmail;
         private Button btn_TaoNhom;
         private System.Windows.Forms.Timer heartBeatTimer;
+        private LinkLabel lk_MoPhienDangNhap;
+        private Label lb_PhienDangNhap;
     }
 }

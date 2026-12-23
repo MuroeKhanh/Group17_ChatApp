@@ -261,15 +261,45 @@ public class AuthController : ApiControllerBase
         return Db.Query(
             "SELECT Token, Device, LoginAt, ExpiresAt FROM Sessions WHERE Username = @me AND ExpiresAt > SYSDATETIME() ORDER BY LoginAt DESC",
             new { me = Me },
-            r => new SessionDto(r.Str("Token")[..6] + "…", r.StrOrNull("Device"), r.Date("LoginAt"), r.Date("ExpiresAt"), r.Str("Token") == current));
+            r =>
+            {
+                var token = r.Str("Token").Trim();
+                var preview = token.Length >= 6 ? token[..6] + "…" : token;
+                return new SessionDto(token, preview, r.StrOrNull("Device"), r.Date("LoginAt"), r.Date("ExpiresAt"),
+                    string.Equals(token, current, StringComparison.OrdinalIgnoreCase));
+            });
     }
 
     /// <summary>DELETE /api/auth/sessions/others - đăng xuất mọi thiết bị khác.</summary>
     [HttpDelete("sessions/others")]
     public ActionResult<ResultDto> LogoutOthers()
     {
-        var count = Db.Execute("DELETE FROM Sessions WHERE Username = @me AND Token <> @token", new { me = Me, token = CurrentToken });
+        var count = Db.Execute(
+            "DELETE FROM Sessions WHERE Username = @me AND Token <> @token AND ExpiresAt > SYSDATETIME()",
+            new { me = Me, token = CurrentToken });
+        Db.Execute("DELETE FROM Sessions WHERE Username = @me AND ExpiresAt <= SYSDATETIME()", new { me = Me });
         _security.Info("OTHER_SESSIONS_REMOVED", Me, HttpContext);
         return new ResultDto("SESSIONS_REMOVED", $"Đã đăng xuất {count} thiết bị khác.");
+    }
+
+    /// <summary>DELETE /api/auth/sessions/{sessionId} - đăng xuất 1 thiết bị cụ thể (không áp dụng cho phiên hiện tại).</summary>
+    [HttpDelete("sessions/{sessionId}")]
+    public ActionResult<ResultDto> LogoutSession(string sessionId)
+    {
+        var target = (sessionId ?? "").Trim().ToLowerInvariant();
+        if (target.Length != 32 || !target.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'))
+            throw ApiError.NotFound("SESSION_NOT_FOUND", "Không tìm thấy phiên đăng nhập.");
+
+        if (string.Equals(target, CurrentToken, StringComparison.OrdinalIgnoreCase))
+            throw ApiError.BadRequest("CANNOT_LOGOUT_CURRENT", "Không thể đăng xuất thiết bị hiện tại tại đây. Hãy dùng chức năng Đăng xuất.");
+
+        var count = Db.Execute(
+            "DELETE FROM Sessions WHERE Username = @me AND Token = @target AND Token <> @current AND ExpiresAt > SYSDATETIME()",
+            new { me = Me, target, current = CurrentToken });
+        if (count == 0)
+            throw ApiError.NotFound("SESSION_NOT_FOUND", "Không tìm thấy phiên đăng nhập.");
+
+        _security.Info("SESSION_REMOVED", Me, HttpContext);
+        return new ResultDto("SESSION_REMOVED", "Đã đăng xuất thiết bị đã chọn.");
     }
 }
