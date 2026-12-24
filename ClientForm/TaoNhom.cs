@@ -43,6 +43,7 @@ namespace ClientForm
         {
             InitializeComponent();
 
+            XepGiaoDien();
             this.username = username ?? "";
             this.avatarCache = avatarCache ?? new Dictionary<string, Image?>();
             this.friends = LocBanBe(friends);
@@ -53,8 +54,58 @@ namespace ClientForm
             Load += TaoNhom_Load;
         }
 
+        private Label lb_Loi = null!;
+
+        private void XepGiaoDien()
+        {
+            Text = "Tạo nhóm - ZaluChat";
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = AppColors.Surface;
+            ClientSize = new Size(Ui.S(820), Ui.S(500));
+
+            // Cột trái: tên nhóm + nút tạo
+            Ui.KeVien(pnl_TuyChinhNhom, DockStyle.Right);
+            pnl_TuyChinhNhom.Width = Ui.S(300);
+            int le = Ui.S(24), rong = pnl_TuyChinhNhom.Width - 2 * le;
+            lb_TaoNhom.Text = "Tạo nhóm mới";
+            lb_TaoNhom.Font = Ui.ChuDam(17F);
+            lb_TaoNhom.ForeColor = AppColors.TextPrimary;
+            lb_TaoNhom.Location = new Point(le - Ui.S(4), Ui.S(24));
+            lb_TenNhom.Text = "Tên nhóm";
+            lb_TenNhom.Font = Ui.ChuDam(10F);
+            lb_TenNhom.ForeColor = AppColors.TextPrimary;
+            lb_TenNhom.Location = new Point(le - Ui.S(3), Ui.S(84));
+            txt_TenNhom.Font = Ui.Chu(11F);
+            txt_TenNhom.MaxLength = 100;
+            Ui.BocO(txt_TenNhom, pnl_TuyChinhNhom).Bounds = new Rectangle(le, Ui.S(110), rong, Ui.S(46));
+            lb_Songuoi.Font = Ui.Chu(10F);
+            lb_Songuoi.ForeColor = AppColors.TextSecondary;
+            lb_Songuoi.Location = new Point(le - Ui.S(3), Ui.S(170));
+            btn_Tao.Text = "Tạo nhóm";
+            btn_Tao.Font = Ui.ChuDam(11F);
+            btn_Tao.Bounds = new Rectangle(le, Ui.S(204), rong, Ui.S(48));
+            Ui.NutChinh(btn_Tao);
+            lb_Loi = new Label { Font = Ui.Chu(9.5F), ForeColor = AppColors.DangerText, Location = new Point(le - Ui.S(3), Ui.S(262)), Size = new Size(rong + Ui.S(6), Ui.S(44)) };
+            pnl_TuyChinhNhom.Controls.Add(lb_Loi);
+            txt_TenNhom.TextChanged += (s, e) => lb_Loi.Text = "";
+
+            // Cột phải: tìm và chọn bạn
+            pnl_TimKiem.BorderStyle = BorderStyle.None;
+            pnl_TimKiem.Height = Ui.S(120);
+            lb_TieuDe.Text = "Chọn thành viên";
+            lb_TieuDe.Font = Ui.ChuDam(13F);
+            lb_TieuDe.ForeColor = AppColors.TextPrimary;
+            lb_TieuDe.Location = new Point(Ui.S(13), Ui.S(27));
+            txt_TimKiem.Font = Ui.Chu(11F);
+            txt_TimKiem.PlaceholderText = "Tìm bạn theo tên";
+            var khung = Ui.BocO(txt_TimKiem, pnl_TimKiem);
+            Ui.KhiDoiCo(pnl_TimKiem, () => khung.Bounds = new Rectangle(Ui.S(16), Ui.S(64), pnl_TimKiem.Width - Ui.S(32), Ui.S(44)));
+            flp_DanhSachBanBe.Padding = new Padding(Ui.S(4), 0, Ui.S(4), Ui.S(8));
+        }
+
         private async void TaoNhom_Load(object? sender, EventArgs e)
         {
+            txt_TenNhom.Focus();
             await DamBaoDaTaiBanBeAsync();
             VeDanhSachBanBe();
         }
@@ -92,7 +143,7 @@ namespace ClientForm
             foreach (UserDto user in friends)
             {
                 var row = new MoiUser(user);
-                row.Width = flp_DanhSachBanBe.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8;
+                row.Width = flp_DanhSachBanBe.Width - flp_DanhSachBanBe.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth;
                 // Bấm nút Chọn trong MoiUser -> cập nhật danh sách thành viên của form
                 row.DaChonThayDoi += (s, daChon) => ChonThanhVien(user.Username, daChon);
 
@@ -123,6 +174,7 @@ namespace ClientForm
             if (string.IsNullOrWhiteSpace(memberUsername)) return;
             if (chon) selectedMembers.Add(memberUsername);
             else selectedMembers.Remove(memberUsername);
+            lb_Loi.Text = "";
             lb_Songuoi.Text = "Số người đã chọn: " + selectedMembers.Count.ToString();
         }
 
@@ -173,12 +225,13 @@ namespace ClientForm
             string roomName = (tenNhom ?? "").Trim();
             if (roomName.Length == 0 || roomName.Length > 100)
             {
-                MessageBox.Show("Tên nhóm phải từ 1 đến 100 ký tự.", "Tạo nhóm", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                lb_Loi.Text = "Nhập tên nhóm.";
+                txt_TenNhom.Focus();
                 return false;
             }
             if (selectedMembers.Count == 0)
             {
-                MessageBox.Show("Chọn ít nhất 1 người bạn để tạo nhóm.", "Tạo nhóm", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                lb_Loi.Text = "Chọn ít nhất 1 người bạn.";
                 return false;
             }
 

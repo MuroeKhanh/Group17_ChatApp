@@ -55,6 +55,11 @@ namespace ClientForm
             this.username = string.IsNullOrWhiteSpace(username) ? (this.api.Username ?? "") : username.Trim();
 
             CauHinhBangPhien();
+            lb_TieuDe.Text = "Phiên đăng nhập";
+            Text = "Phiên đăng nhập - ZaluChat";
+            Ui.NutPhu(btn_LamMoi);
+            Ui.NutPhu(btn_Dong);
+            Ui.NutXoa(btn_DangXuatKhac);
 
             btn_LamMoi.Click += async (_, _) => await TaiDanhSachPhienAsync();
             btn_DangXuatKhac.Click += async (_, _) => await DangXuatThietBiKhacAsync();

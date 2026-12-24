@@ -29,6 +29,7 @@ namespace ClientForm
         public GiaoDien()
         {
             InitializeComponent();
+            XepGiaoDien();           // GiaoDien.BoCuc.cs
 
             this.BackColor = AppColors.Background;
             ChonNutMenu(btn_Chat);
@@ -49,6 +50,7 @@ namespace ClientForm
             await TaiDanhSachTroChuyenAsync(showError: false);
             roomListTimer.Start();
             heartBeatTimer.Start();
+            await TaiLoiMoiKetBanAsync();   // để hiện số lời mời trên mục Bạn bè ngay khi vào
         }
 
         private void GiaoDien_FormClosed(object? sender, FormClosedEventArgs e)
@@ -274,7 +276,7 @@ namespace ClientForm
 
         private void txt_NoiDungNhom_KeyDown(object? sender, KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Enter && e.Shift)
+            if (e.KeyCode == Keys.Enter && !e.Shift)   // Enter gửi, Shift+Enter xuống dòng (giống chat riêng)
             {
                 e.SuppressKeyPress = true;
                 btn_GuiNhom_Click(sender, EventArgs.Empty);
@@ -308,8 +310,8 @@ namespace ClientForm
             ChonNutBanBe(btn_DanhSachBan);
             showingSearchResults = false;
             txt_TimKiemBan.Clear();
+            await TaiLoiMoiKetBanAsync();   // tải trước để danh sách bạn hiện kèm lời mời đang chờ
             await TaiDanhSachBanBeAsync();
-            await TaiLoiMoiKetBanAsync();   // cập nhật số lời mời trên nút "Lời Mời"
         }
 
         private async void btn_Setting_Click(object sender, EventArgs e)
@@ -339,12 +341,6 @@ namespace ClientForm
                 privateChatTimer.Stop();
                 roomListTimer.Stop();
                 await ApiClientManager.Api.LogoutAsync();
-
-                MessageBox.Show(
-                    "Đăng xuất thành công!",
-                    "Zalu",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
 
                 this.Hide();
                 Login login = new Login();
@@ -393,16 +389,8 @@ namespace ClientForm
                 ln_DisplayUsername.Text = user.DisplayName;
                 lb_Username.Text = "@" + user.Username;
                 ln_UserEmail.Text = profile.Email;
-                txt_Info.Text = string.IsNullOrWhiteSpace(user.Bio)
-                    ? "Chưa có thông tin giới thiệu."
-                    : user.Bio;
+                txt_Info.Text = user.Bio ?? "";
 
-
-                // Căn giữa lại 2 label sau khi đã load xong dữ liệu, vì AutoSize = true sẽ làm lệch khi độ dài tên thay đổi
-                ln_DisplayUsername.Left = (pnl_TaiKhoan.Width - ln_DisplayUsername.Width) / 2;
-                lb_Username.Left = (pnl_TaiKhoan.Width - lb_Username.Width) / 2;
-                ln_UserEmail.Left = (pnl_TaiKhoan.Width - ln_UserEmail.Width) / 2;
-                Avatar.Left = (pnl_TaiKhoan.Width - Avatar.Width) / 2;
 
                 txt_EditDisplayUser.Text = user.DisplayName;
                 txt_EditUser.Text = user.Username;
@@ -420,15 +408,13 @@ namespace ClientForm
                     Dock = DockStyle.Fill,
                     Text = displayName,
                     TextAlign = ContentAlignment.MiddleCenter,
-                    Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                    Font = Ui.ChuDam(18F),
                     ForeColor = Color.White,
                     BackColor = Color.Transparent
                 };
                 initials.Click += Avatar_Click;
-                var region = new GraphicsPath();
-                region.AddEllipse(0, 0, Avatar.Size.Width, Avatar.Size.Height);
-                Avatar.Region = new Region(region);
-                Avatar.Controls.Add(initials);
+                Avatar.Controls.Clear();
+                if (Avatar.Image == null) Avatar.Controls.Add(initials);
                 if (!string.IsNullOrWhiteSpace(user.AvatarPath))
                 {
                     try
@@ -494,7 +480,7 @@ namespace ClientForm
             try
             {
                 await ApiClientManager.Api.ChangeEmailAsync(newEmail, password);
-                MessageBox.Show("Đổi email thành công!", "Zalu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ThongBao.Hien(this, "Đổi email thành công!");
                 txt_EmailMoi.Clear();
                 txt_XacNhanMatKhauDoiEmail.Clear();
                 await LoadAccountProfileAsync();
@@ -551,7 +537,7 @@ namespace ClientForm
             try
             {
                 await ApiClientManager.Api.ChangePasswordAsync(oldPassword, newPassword);
-                MessageBox.Show("Đổi mật khẩu thành công!", "Zalu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ThongBao.Hien(this, "Đổi mật khẩu thành công!");
                 txt_MatKhauCu.Clear();
                 txt_MatKhauMoi.Clear();
                 txt_XacNhanMatKhau.Clear();
@@ -613,7 +599,7 @@ namespace ClientForm
                 nut.ForeColor = AppColors.TextSecondary;
             }
             nutDuocChon.BackColor = AppColors.Selected;
-            nutDuocChon.ForeColor = AppColors.Primary;
+            nutDuocChon.ForeColor = AppColors.PrimaryHover;
         }
 
         // Chuyen đổi màu nền và màu chữ của nút được chọn trong menu bạn bè.
@@ -629,7 +615,7 @@ namespace ClientForm
                 nut.ForeColor = AppColors.TextSecondary;
             }
             nutDuocChon.BackColor = AppColors.Selected;
-            nutDuocChon.ForeColor = AppColors.Primary;
+            nutDuocChon.ForeColor = AppColors.PrimaryHover;
         }
 
         // Chuyen đổi màu nền và màu chữ của nút được chọn trong menu cài đặt.
@@ -645,7 +631,7 @@ namespace ClientForm
                 nut.ForeColor = AppColors.TextSecondary;
             }
             nutDuocChon.BackColor = AppColors.Selected;
-            nutDuocChon.ForeColor = AppColors.Primary;
+            nutDuocChon.ForeColor = AppColors.PrimaryHover;
         }
 
         // Chuyển đổi hiển thị các panel trong menu chính, chỉ hiển thị panel được chọn.
@@ -693,7 +679,7 @@ namespace ClientForm
         // Các phương thức xử lý sự kiện hover chuột trên nút đăng xuất, thay đổi màu nền và màu chữ khi chuột vào hoặc rời khỏi nút.
         private void btn_LogOut_MouseEnter(object sender, EventArgs e)
         {
-            btn_LogOut.ForeColor = AppColors.Danger;
+            btn_LogOut.ForeColor = AppColors.DangerText;
         }
 
         private void btn_LogOut_MouseLeave(object sender, EventArgs e)
@@ -702,38 +688,17 @@ namespace ClientForm
             btn_LogOut.ForeColor = AppColors.TextSecondary;
         }
 
-        // Các phương thức xử lý sự kiện hover chuột trên nút gửi tin nhắn, thay đổi màu nền khi chuột vào hoặc rời khỏi nút.
-        private void btn_Gui_MouseEnter(object sender, EventArgs e)
-        {
-            btn_Gui.BackColor = AppColors.PrimaryHover;
-        }
+        // Hover nút gửi tin nhắn: do Ui.BoNut vẽ, chỉ giữ hàm vì Designer còn gắn sự kiện.
+        private void btn_Gui_MouseEnter(object sender, EventArgs e) { }
+        private void btn_Gui_MouseLeave(object sender, EventArgs e) { }
 
-        private void btn_Gui_MouseLeave(object sender, EventArgs e)
-        {
-            btn_Gui.BackColor = AppColors.Primary;
-        }
+        // Hover nút đổi mật khẩu: do Ui.BoNut vẽ, chỉ giữ hàm vì Designer còn gắn sự kiện.
+        private void btn_DoiMatKhau_MouseEnter(object sender, EventArgs e) { }
+        private void btn_DoiMatKhau_MouseLeave(object sender, EventArgs e) { }
 
-        // Các phương thức xử lý sự kiện hover chuột trên nút đổi mật khẩu, thay đổi màu nền khi chuột vào hoặc rời khỏi nút.
-        private void btn_DoiMatKhau_MouseEnter(object sender, EventArgs e)
-        {
-            btn_DoiMatKhau.BackColor = AppColors.PrimaryHover;
-        }
-
-        private void btn_DoiMatKhau_MouseLeave(object sender, EventArgs e)
-        {
-            btn_DoiMatKhau.BackColor = AppColors.Primary;
-        }
-
-        // Các phương thức xử lý sự kiện hover chuột trên nút đổi email, thay đổi màu nền khi chuột vào hoặc rời khỏi nút.
-        private void btn_DoiEmail_MouseEnter(object sender, EventArgs e)
-        {
-            btn_DoiEmail.BackColor = AppColors.PrimaryHover;
-        }
-
-        private void btn_DoiEmail_MouseLeave(object sender, EventArgs e)
-        {
-            btn_DoiEmail.BackColor = AppColors.Primary;
-        }
+        // Hover nút đổi email: do Ui.BoNut vẽ, chỉ giữ hàm vì Designer còn gắn sự kiện.
+        private void btn_DoiEmail_MouseEnter(object sender, EventArgs e) { }
+        private void btn_DoiEmail_MouseLeave(object sender, EventArgs e) { }
 
         private async void btn_LuuInfo_Click(object sender, EventArgs e)
         {
@@ -747,7 +712,7 @@ namespace ClientForm
             try
             {
                 await ApiClientManager.Api.UpdateProfileAsync(newDisplayName, newBio);
-                MessageBox.Show("Cập nhật thông tin thành công!", "Zalu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ThongBao.Hien(this, "Cập nhật thông tin thành công!");
                 await LoadAccountProfileAsync();
 
             }
