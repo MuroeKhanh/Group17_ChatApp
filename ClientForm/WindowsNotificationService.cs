@@ -8,7 +8,7 @@ internal sealed class WindowsNotificationService : IDisposable
 {
     private readonly NotifyIcon icon;
     private readonly System.Windows.Forms.Timer displayTimer = new() { Interval = 4500 };
-    private readonly Queue<(string Title, string Text, Action Click)> queue = new();
+    private readonly Queue<(string Title, string Text, Action Click, Func<bool>? CanShow)> queue = new();
     private Action? currentClick;
 
     public event Action<string>? RoomClicked;
@@ -30,20 +30,24 @@ internal sealed class WindowsNotificationService : IDisposable
         };
     }
 
-    public void Show(string roomId, string title, string preview)
+    public void Show(string roomId, string title, string preview, Func<bool>? canShow = null)
     {
-        ShowAction(title, preview, () => RoomClicked?.Invoke(roomId));
+        ShowAction(title, preview, () => RoomClicked?.Invoke(roomId), canShow);
     }
 
-    public void ShowAction(string title, string preview, Action onClick)
+    public void ShowAction(string title, string preview, Action onClick, Func<bool>? canShow = null)
     {
-        queue.Enqueue((title, preview, onClick));
+        queue.Enqueue((title, preview, onClick, canShow));
         if (!displayTimer.Enabled) ShowNext();
     }
 
     private void ShowNext()
     {
-        if (!queue.TryDequeue(out var item)) return;
+        (string Title, string Text, Action Click, Func<bool>? CanShow) item;
+        do
+        {
+            if (!queue.TryDequeue(out item)) return;
+        } while (item.CanShow != null && !item.CanShow());
         currentClick = item.Click;
         string title = item.Title;
         string preview = item.Text;

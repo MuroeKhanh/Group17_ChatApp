@@ -12,6 +12,7 @@ public partial class GiaoDien
     private void KhoiTaoThongBao()
     {
         notifications.RoomClicked += MoPhongTuThongBao;
+        KhoiTaoMenuChatTong();
     }
 
     private async Task KiemTraThongBaoAsync(IReadOnlyList<RoomDto> roomList)
@@ -26,6 +27,12 @@ public partial class GiaoDien
             if (id <= 0 || (hadPrevious && id <= previous)) continue;
 
             if (!notificationBaselineLoaded)
+            {
+                lastNotifiedMessageIds[room.RoomId] = id;
+                continue;
+            }
+
+            if (DaTatThongBao(room.RoomId))
             {
                 lastNotifiedMessageIds[room.RoomId] = id;
                 continue;
@@ -73,7 +80,8 @@ public partial class GiaoDien
         if (IsDisposed || logoutRequestPending || pending.Count == 0) return;
 
         var latest = pending.OrderByDescending(x => x.Id).First();
-        notifications.Show(latest.Room.RoomId, latest.Room.RoomName, latest.Preview);
+        notifications.Show(latest.Room.RoomId, latest.Room.RoomName, latest.Preview,
+            () => !DaTatThongBao(latest.Room.RoomId));
     }
 
     private async void MoPhongTuThongBao(string roomId)
