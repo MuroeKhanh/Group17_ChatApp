@@ -39,6 +39,7 @@ namespace ClientForm
             globalchat = new TinNhanChat(flp_TinNhanNhom, globalMemberAvatarPaths);
             lb_TenNhom.Text = "Nhóm chat tổng";
             lb_TrangThaiOnlineNhom.Text = "Tất cả tài khoản";
+            KhoiTaoThongBao();
             KhoiTaoNhanTinRieng();   // GiaoDien.NhanTinRieng.cs
             KhoiTaoBanBe();
         }
@@ -50,11 +51,15 @@ namespace ClientForm
             await TaiDanhSachTroChuyenAsync(showError: false);
             roomListTimer.Start();
             heartBeatTimer.Start();
+            await BatDauThongBaoBanBeAsync();
             await TaiLoiMoiKetBanAsync();   // để hiện số lời mời trên mục Bạn bè ngay khi vào
         }
 
         private void GiaoDien_FormClosed(object? sender, FormClosedEventArgs e)
         {
+            friendNotificationTimer.Stop();
+            friendNotificationTimer.Dispose();
+            notifications.Dispose();
             globalChatTimer.Stop();
             globalChatTimer.Dispose();
             heartBeatTimer.Stop();
@@ -303,7 +308,6 @@ namespace ClientForm
         {
             globalChatTimer.Stop();
             privateChatTimer.Stop();
-            roomListTimer.Stop();
             ChonNutMenu(btn_Friend);
             ChuyenPanelMenu(pnl_Friend);
             ChuyenPanelBanBe(pnl_DanhSachBan);
@@ -318,7 +322,6 @@ namespace ClientForm
         {
             globalChatTimer.Stop();
             privateChatTimer.Stop();
-            roomListTimer.Stop();
             ChonNutMenu(btn_Setting);
             ChuyenPanelMenu(pnl_Setting);
             ChuyenPanelCaiDat(pnl_TaiKhoan);
@@ -337,6 +340,7 @@ namespace ClientForm
             try
             {
                 heartBeatTimer.Stop();
+                friendNotificationTimer.Stop();
                 globalChatTimer.Stop();
                 privateChatTimer.Stop();
                 roomListTimer.Stop();
@@ -367,6 +371,17 @@ namespace ClientForm
             {
                 logoutRequestPending = false;
                 btn_LogOut.Enabled = true;
+                if (!IsDisposed && Visible)
+                {
+                    roomListTimer.Start();
+                    heartBeatTimer.Start();
+                    friendNotificationTimer.Start();
+                    if (pnl_Chat.Visible)
+                    {
+                        if (currentPrivateRoomId != null) privateChatTimer.Start();
+                        else if (globalChatLoaded) globalChatTimer.Start();
+                    }
+                }
             }
         }
 

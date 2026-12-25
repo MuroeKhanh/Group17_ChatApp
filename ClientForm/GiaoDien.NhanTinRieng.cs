@@ -117,8 +117,7 @@ namespace ClientForm
 
         private async void roomListTimer_Tick(object? sender, EventArgs e) // 5 giây tải lại danh sách trò chuyện
         {
-            if (pnl_Chat.Visible)
-                await TaiDanhSachTroChuyenAsync(showError: false);
+            await TaiDanhSachTroChuyenAsync(showError: false);
         }
 
         /// <summary>GET /api/rooms rồi vẽ lại danh sách bên trái.</summary>
@@ -129,6 +128,9 @@ namespace ClientForm
             try
             {
                 var list = await ApiClientManager.Api.GetRoomsAsync();
+                if (IsDisposed || logoutRequestPending) return;
+                await KiemTraThongBaoAsync(list);
+                if (IsDisposed || logoutRequestPending) return;
 
                 foreach (var room in list)
                 {
@@ -140,7 +142,8 @@ namespace ClientForm
                 // Phòng đang mở thì luôn là đã đọc.
                 string openId = currentPrivateRoomId ?? GlobalRoomId;
                 var openRoom = list.FirstOrDefault(r => r.RoomId == openId);
-                if (openRoom != null) lastSeenByRoom[openId] = openRoom.LastMessageAt;
+                if (openRoom != null && pnl_Chat.Visible && ContainsFocus && WindowState != FormWindowState.Minimized)
+                    lastSeenByRoom[openId] = openRoom.LastMessageAt;
 
                 rooms = list;
                 roomsLoadedOnce = true; // đã tải xong ít nhất 1 lần, các phòng mới xuất hiện sau đó sẽ là chưa đọc.

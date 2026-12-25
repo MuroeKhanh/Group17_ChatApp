@@ -29,10 +29,10 @@ public class RoomsController : ApiControllerBase
         "  CASE WHEN r.RoomType = 'Private' THEN o.DisplayName ELSE r.RoomName END AS Title, " + //Nếu là phòng nhóm(hoặc nhóm tổng): lấy thẳng cột r.RoomName trong bảng ChatRooms
         "  CASE WHEN r.RoomType = 'Private' THEN o.AvatarPath ELSE r.AvatarPath END AS Avatar, " +
         "  (SELECT COUNT(*) FROM RoomMembers x WHERE x.RoomId = r.RoomId) AS MemberCount, " +
-        "  lm.Content, lm.FileName, lm.IsDeleted, lm.SentAt, lm.SenderName, o.IsOnline AS OtherIsOnline " +
+        "  lm.Content, lm.FileName, lm.IsDeleted, lm.SentAt, lm.SenderName, lm.MessageId, lm.Sender, o.IsOnline AS OtherIsOnline " +
         "FROM RoomMembers me " +
         "JOIN ChatRooms r ON r.RoomId = me.RoomId " +
-        "OUTER APPLY (SELECT TOP 1 m.Content, m.FileName, m.IsDeleted, m.SentAt, su.DisplayName AS SenderName " +
+        "OUTER APPLY (SELECT TOP 1 m.MessageId, m.Sender, m.Content, m.FileName, m.IsDeleted, m.SentAt, su.DisplayName AS SenderName " +
         "             FROM Messages m JOIN Users su ON su.Username = m.Sender " +
         "             WHERE m.RoomId = r.RoomId ORDER BY m.MessageId DESC) lm " +
         $"OUTER APPLY (SELECT TOP 1 u.DisplayName, u.AvatarPath, {Sql.IsOnline} " +
@@ -50,7 +50,8 @@ public class RoomsController : ApiControllerBase
             if (last?.StartsWith("SYSTEM_NOTICE|", StringComparison.Ordinal) == true) last = last[14..];
             return new RoomDto(r.Str("RoomId"), r.Str("Title"), r.Str("RoomType"), r.StrOrNull("Avatar"), r.Int("MemberCount"),
                 last, r.StrOrNull("SenderName"), r.DateOrNull("SentAt"),
-                r["OtherIsOnline"] is DBNull ? null : r.Bool("OtherIsOnline"));
+                r["OtherIsOnline"] is DBNull ? null : r.Bool("OtherIsOnline"),
+                r["MessageId"] is DBNull ? null : Convert.ToInt64(r["MessageId"]), r.StrOrNull("Sender"));
         });
 
     /// <summary>GET /api/rooms/{roomId} - thông tin phòng và danh sách thành viên.</summary>

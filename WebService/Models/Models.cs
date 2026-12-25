@@ -95,10 +95,11 @@ public record SearchResultDto(UserDto User, string Relation);   // FRIEND | SENT
 
 public record MeDto(UserDto User, string Email, DateTime CreatedAt);
 
-public record FriendRequestsDto(List<UserDto> Received, List<UserDto> Sent);
+public record FriendRequestsDto(List<UserDto> Received, List<UserDto> Sent, List<UserDto> AcceptedSent);
 
 public record RoomDto(string RoomId, string RoomName, string RoomType, string? AvatarPath, int MemberCount,
-    string? LastMessage, string? LastSender, DateTime? LastMessageAt, bool? OtherIsOnline);
+    string? LastMessage, string? LastSender, DateTime? LastMessageAt, bool? OtherIsOnline,
+    long? LastMessageId = null, string? LastSenderUsername = null);
 
 public record MemberDto(string Username, string DisplayName, string? AvatarPath, bool IsAdmin, bool IsOnline);
 

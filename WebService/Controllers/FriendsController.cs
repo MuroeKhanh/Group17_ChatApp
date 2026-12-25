@@ -32,7 +32,11 @@ public class FriendsController : ApiControllerBase
             $"SELECT {Sql.UserColumns} FROM Friendships f JOIN Users u ON u.Username = f.ToUser " +
             "WHERE f.FromUser = @me AND f.Status = 'PENDING' ORDER BY f.CreatedAt DESC",
             new { me = Me }, UserDto.Map);
-        return new FriendRequestsDto(received, sent);
+        var acceptedSent = Db.Query(
+            $"SELECT {Sql.UserColumns} FROM Friendships f JOIN Users u ON u.Username = f.ToUser " +
+            "WHERE f.FromUser = @me AND f.Status = 'ACCEPTED' ORDER BY f.CreatedAt DESC",
+            new { me = Me }, UserDto.Map);
+        return new FriendRequestsDto(received, sent, acceptedSent);
     }
 
     /// <summary>POST /api/friends/requests/{username} - gửi lời mời. Nếu người kia đã mời mình thì thành bạn luôn.</summary>
