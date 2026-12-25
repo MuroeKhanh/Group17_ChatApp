@@ -14,16 +14,22 @@ namespace ClientForm
         public ForgotPassword()
         {
             InitializeComponent();
-            this.BackColor = AppColors.Background;
             this.FormBorderColor = AppColors.Border;
+
+            var the = new TheNhap(this, Emailtext, "Quên mật khẩu", "Nhập email đã đăng ký để nhận mã OTP gồm 6 chữ số.");
+            lb_LoiEmail = the.ThemO(lb_Email, "Email", txt_Email);
+            the.ThemNut(btn_SendOTP, "Gửi mã OTP", chinh: true);
+            the.KetThuc();
         }
+
+        private readonly Label lb_LoiEmail;
 
         private async void btn_SendOTP_Click(object sender, EventArgs e)
         {
             string email = txt_Email.Text.Trim();
             if (email.Length == 0)
             {
-                MessageBox.Show("Vui lòng nhập email.");
+                lb_LoiEmail.Text = "Nhập email.";
                 return;
             }
 
@@ -44,7 +50,7 @@ namespace ClientForm
                     "TIMEOUT" => "WebService không phản hồi.",
                     _ => ex.Message
                 };
-                MessageBox.Show(errormessage, "Gửi mã OTP thất bại", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                lb_LoiEmail.Text = errormessage;
                 btn_SendOTP.Enabled = true;
             }
             catch (Exception ex)

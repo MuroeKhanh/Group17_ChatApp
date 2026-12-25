@@ -34,7 +34,7 @@ namespace ClientForm
 
         private static readonly Color[] MauAvatarList =
         {
-            Color.FromArgb(37, 99, 235), Color.FromArgb(13, 148, 136), Color.FromArgb(234, 88, 12),
+            Color.FromArgb(37, 99, 235), Color.FromArgb(15, 118, 110), Color.FromArgb(194, 65, 12),
             Color.FromArgb(147, 51, 234), Color.FromArgb(219, 39, 119), Color.FromArgb(71, 85, 105)
         };
 
@@ -61,9 +61,7 @@ namespace ClientForm
         private ContextMenuStrip? groupMenu;
         private readonly Button btn_MenuNhom = new()
         {
-            Text = "⋯", Font = new Font("Segoe UI", 18F), FlatStyle = FlatStyle.Flat,
-            Size = new Size(42, 42), Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(565, 10), Visible = false, TabStop = false
+            Visible = false, TabStop = false
         };
 
         /// <summary>Gọi trong constructor GiaoDien, sau InitializeComponent().</summary>
@@ -81,14 +79,16 @@ namespace ClientForm
             flp_DanhSachChat.SizeChanged += (s, e) => VeDanhSachTroChuyen(force: true);
 
             btn_GoiThoai.Visible = false;   // chưa có chức năng gọi thoại
-            btn_MenuNhom.FlatAppearance.BorderSize = 0;
+            Ui.NutIcon(btn_MenuNhom, BieuTuong.BaCham, "Tùy chọn nhóm");
             btn_MenuNhom.Click += (_, _) => MoMenuNhom();
             pnl_ChatHeaderUser.Controls.Add(btn_MenuNhom);
+            btn_MenuNhom.Size = new Size(Ui.S(44), Ui.S(44));
+            Ui.KhiDoiCo(pnl_ChatHeaderUser, () => btn_MenuNhom.Location =
+                new Point(pnl_ChatHeaderUser.Width - btn_MenuNhom.Width - Ui.S(16), (pnl_ChatHeaderUser.Height - btn_MenuNhom.Height) / 2));
             btn_MenuNhom.BringToFront();
 
             // Ảnh đại diện tròn ở đầu khung chat riêng; chưa có ảnh thì hiện chữ cái viết tắt.
-            BoTron(pic_Avatar);
-            pic_Avatar.SizeMode = PictureBoxSizeMode.Zoom;
+            Ui.AvatarTron(pic_Avatar);
             headerAvatarInitials = new Label
             {
                 Dock = DockStyle.Fill,
@@ -181,7 +181,7 @@ namespace ClientForm
             while (flp_DanhSachChat.Controls.Count > 0)
                 flp_DanhSachChat.Controls[0].Dispose();   // Dispose để không rò rỉ control cũ
 
-            int width = Math.Max(200, flp_DanhSachChat.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 6);
+            int width = Math.Max(Ui.S(200), flp_DanhSachChat.Width - flp_DanhSachChat.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
             foreach (var room in shown)
                 flp_DanhSachChat.Controls.Add(TaoMucTroChuyen(room, width, room.RoomId == openId));
 
@@ -203,37 +203,36 @@ namespace ClientForm
         private Panel TaoMucTroChuyen(RoomDto room, int width, bool selected)
         {
             bool unread = LaChuaDoc(room);
-            var item = new Panel
+            int cao = Ui.S(68), co = Ui.S(46), xChu = Ui.S(68), le = Ui.S(10);
+            Color nen = selected ? AppColors.Selected : AppColors.Surface;
+            var item = new PanelBo
             {
                 Width = width,
-                Height = 64,
-                Margin = new Padding(2, 1, 2, 1),
-                BackColor = selected ? AppColors.Selected : AppColors.Surface,
-                Cursor = Cursors.Hand
+                Height = cao,
+                Margin = new Padding(0, 0, 0, Ui.S(2)),
+                BackColor = nen,
+                Cursor = Cursors.Hand,
+                AccessibleName = room.RoomName + (unread ? ", chưa đọc" : "")
             };
 
-            var avatar = TaoAvatarTron(VietTat(room.RoomName), MauAvatar(room.RoomName), 44);
-            avatar.Location = new Point(10, 10);
+            bool coChamOnline = room.RoomType == "Private" && room.OtherIsOnline == true;
+            var avatar = TaoAvatarTron(VietTat(room.RoomName), MauAvatar(room.RoomName), co, () => coChamOnline);
+            avatar.Location = new Point(le, (cao - co) / 2);
             item.Controls.Add(avatar);
             if (!string.IsNullOrWhiteSpace(room.AvatarPath))
                 _ = LoadAvatarAsync(avatar, item, avatar.Controls.OfType<Label>().FirstOrDefault(), room.AvatarPath, AvatarRoom);
-            if (room.RoomType == "Private" && room.OtherIsOnline == true)
-            {
-                var dot = new Panel { Size = new Size(12, 12), Location = new Point(43, 42), BackColor = AppColors.Online };
-                BoTron(dot);
-                item.Controls.Add(dot);
-                dot.BringToFront();
-            }
 
+            string gio = DinhDangThoiGian(room.LastMessageAt);
+            int rongGio = TextRenderer.MeasureText(gio, FontTinCuoi).Width + Ui.S(4);
             var lbTime = new Label // giờ tin cuối
             {
                 AutoSize = false,
-                Text = DinhDangThoiGian(room.LastMessageAt),
+                Text = gio,
                 Font = FontTinCuoi,
-                ForeColor = unread ? AppColors.Primary : AppColors.TextSecondary,
+                ForeColor = AppColors.TextSecondary,
                 TextAlign = ContentAlignment.MiddleRight,
-                Location = new Point(width - 66, 10),
-                Size = new Size(58, 22)
+                Location = new Point(width - le - rongGio, Ui.S(11)),
+                Size = new Size(rongGio, Ui.S(23))
             };
             var lbName = new Label //(Phía server trong RoomsController.cs đã dùng CASE trong SQL để quyết định sẵn giá trị trả về cho RoomDto.RoomName)
             {
@@ -243,23 +242,34 @@ namespace ClientForm
                 Text = room.RoomName, // tên phòng hoặc tên người kia nếu là chat riêng
                 Font = FontTenPhong,
                 ForeColor = AppColors.TextPrimary,
-                Location = new Point(64, 10),
-                Size = new Size(width - 64 - 70, 22)
+                TextAlign = ContentAlignment.MiddleLeft,
+                Location = new Point(xChu, Ui.S(11)),
+                Size = new Size(lbTime.Left - xChu, Ui.S(23))
             };
             var lbLast = new Label // tin cuối
             {
                 AutoSize = false,
                 AutoEllipsis = true,
                 UseMnemonic = false,
-                Text = MoTaTinCuoi(room), // Xác định xem tin cuối là của mình hay người khác để thêm "Bạn: " hay tên người gửi
+                Text = MoTaTinCuoi(room).ReplaceLineEndings(" "), // Xác định xem tin cuối là của mình hay người khác để thêm "Bạn: " hay tên người gửi
                 Font = unread ? FontTinCuoiChuaDoc : FontTinCuoi,
                 ForeColor = unread ? AppColors.TextPrimary : AppColors.TextSecondary,
-                Location = new Point(64, 34),
-                Size = new Size(width - 64 - 12, 20)
+                TextAlign = ContentAlignment.MiddleLeft,
+                Location = new Point(xChu, Ui.S(35)),
+                Size = new Size(width - xChu - le - (unread ? Ui.S(18) : 0), Ui.S(21))
             };
             item.Controls.Add(lbTime);
             item.Controls.Add(lbName);
             item.Controls.Add(lbLast);
+            if (unread)
+                item.Paint += (_, e) => // chấm xanh: chưa đọc
+                {
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    using var brush = new SolidBrush(AppColors.Primary);
+                    e.Graphics.FillEllipse(brush, width - le - Ui.S(10), Ui.S(40), Ui.S(9), Ui.S(9));
+                };
+            if (!selected)
+                Ui.GanHover(item, tren => item.BackColor = tren ? AppColors.Background : nen);
 
             // Bấm vào bất kỳ chỗ nào trên dòng đều mở cuộc trò chuyện.
             string roomId = room.RoomId;
@@ -381,7 +391,7 @@ namespace ClientForm
                         : "Chưa có tin nhắn.");
 
                 DatTrangThaiONhap(true);
-                txt_NoiDung.PlaceholderText = "Nhắn tin tới " + lb_TenUser.Text + " (Enter để gửi, Shift+Enter xuống dòng)";
+                txt_NoiDung.PlaceholderText = "Nhắn tin tới " + lb_TenUser.Text;
                 txt_NoiDung.Focus();
                 privateChatTimer.Start();
             }
@@ -522,14 +532,14 @@ namespace ClientForm
                                                                   && !m.IsAdmin).Select(m => (m.Username, m.DisplayName)).ToList();
             string? username = ChonNguoiDung("Thêm quyền Admin", candidates);
             if (username == null) return;
-            if (MessageBox.Show($"Thêm quyền cho {username}?", "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (!HopThoai.XacNhan(this, "Thêm quyền quản trị?", $"{username} sẽ đổi được tên, hình nhóm và quản lý thành viên.", "Thêm quyền", nguyHiem: false)) return;
             await CapNhatNhomAsync(() => ApiClientManager.Api.AddAdminAsync(currentRoomDetail.RoomId, username));
         }
 
         private async Task TuBoQuyenAdminAsync()
         {
             if (currentRoomDetail == null) return;
-            if (MessageBox.Show($"Xác nhận từ bỏ quyền quản trị nhóm của bạn?", "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            if (!HopThoai.XacNhan(this, "Từ bỏ quyền quản trị?", "Bạn sẽ không quản lý được nhóm này nữa.", "Từ bỏ quyền"))
                 return;
             await CapNhatNhomAsync(() => ApiClientManager.Api.RemoveAdminAsync(currentRoomDetail.RoomId));
         }
@@ -541,7 +551,7 @@ namespace ClientForm
                 .Select(m => (m.Username, m.DisplayName)).ToList();
             string? username = ChonNguoiDung("Xóa thành viên", candidates);
             if (username == null) return;
-            if (MessageBox.Show($"Xóa {username} khỏi nhóm?", "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (!HopThoai.XacNhan(this, $"Xóa {username} khỏi nhóm?", "Người này sẽ không xem được tin nhắn của nhóm nữa.", "Xóa khỏi nhóm")) return;
             await CapNhatNhomAsync(() => ApiClientManager.Api.RemoveMemberAsync(currentRoomDetail.RoomId, username));
         }
 
@@ -567,7 +577,7 @@ namespace ClientForm
             var room = currentRoomDetail;
             if (room == null) return;
             string action = delete ? "xóa vĩnh viễn nhóm và toàn bộ tin nhắn" : "rời khỏi nhóm";
-            if (MessageBox.Show($"Bạn có chắc muốn {action} ‘{room.RoomName}’?", "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            if (!HopThoai.XacNhan(this, delete ? "Xóa nhóm?" : "Rời nhóm?", $"Bạn có chắc muốn {action} ‘{room.RoomName}’?", delete ? "Xóa nhóm" : "Rời nhóm")) return;
             try
             {
                 if (delete) await ApiClientManager.Api.DeleteGroupAsync(room.RoomId);
@@ -586,24 +596,31 @@ namespace ClientForm
 
         private static string? NhapNoiDung(string title, string prompt, string initial)
         {
-            using var form = new Form { Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(340, 115), MinimizeBox = false, MaximizeBox = false };
-            var label = new Label { Text = prompt, AutoSize = true, Location = new Point(12, 12) };
-            var box = new TextBox { Text = initial, Location = new Point(12, 38), Width = 315, MaxLength = 100 };
-            var ok = new Button { Text = "Lưu", DialogResult = DialogResult.OK, Location = new Point(170, 75), Width = 75 };
-            var cancel = new Button { Text = "Hủy", DialogResult = DialogResult.Cancel, Location = new Point(252, 75), Width = 75 };
-            form.Controls.AddRange(new Control[] { label, box, ok, cancel }); form.AcceptButton = ok; form.CancelButton = cancel;
+            int le = Ui.S(24);
+            using var form = HopThoai.TaoForm(title, Ui.S(400));
+            var label = new Label { Text = prompt, AutoSize = true, Font = Ui.ChuDam(10F), ForeColor = AppColors.TextPrimary, Location = new Point(le - Ui.S(3), Ui.S(20)) };
+            var box = new TextBox { Text = initial, MaxLength = 100, Font = Ui.Chu(11F), AccessibleName = prompt };
+            form.Controls.Add(label);
+            Ui.BocO(box, form).Bounds = new Rectangle(le, Ui.S(48), form.ClientSize.Width - 2 * le, Ui.S(46));
+            HopThoai.HangNut(form, Ui.S(114), "Lưu", "Hủy", nguyHiem: false);
+            form.Shown += (_, _) => { box.Focus(); box.SelectAll(); };
             return form.ShowDialog() == DialogResult.OK && box.Text.Trim().Length > 0 ? box.Text.Trim() : null;
         }
 
         private string? ChonNguoiDung(string title, List<(string Username, string DisplayName)> users)
         {
             if (users.Count == 0) { MessageBox.Show("Không có thành viên phù hợp.", title); return null; }
-            using var form = new Form { Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(340, 330), MinimizeBox = false, MaximizeBox = false };
-            var list = new ListBox { Location = new Point(12, 12), Size = new Size(315, 260), DisplayMember = "Display" };
+            int le = Ui.S(24);
+            using var form = HopThoai.TaoForm(title, Ui.S(400));
+            var list = new ListBox
+            {
+                Bounds = new Rectangle(le, Ui.S(20), form.ClientSize.Width - 2 * le, Ui.S(260)), DisplayMember = "Display",
+                BorderStyle = BorderStyle.FixedSingle, IntegralHeight = false, Font = Ui.Chu(10.5F), ForeColor = AppColors.TextPrimary
+            };
             foreach (var user in users) list.Items.Add(new UserChoice(user.Username, $"{user.DisplayName} (@{user.Username})"));
-            var ok = new Button { Text = "Chọn", DialogResult = DialogResult.OK, Location = new Point(170, 285), Width = 75 };
-            var cancel = new Button { Text = "Hủy", DialogResult = DialogResult.Cancel, Location = new Point(252, 285), Width = 75 };
-            form.Controls.AddRange(new Control[] { list, ok, cancel }); form.AcceptButton = ok; form.CancelButton = cancel;
+            list.SelectedIndex = 0;
+            form.Controls.Add(list);
+            HopThoai.HangNut(form, Ui.S(300), "Chọn", "Hủy", nguyHiem: false);
             return form.ShowDialog(this) == DialogResult.OK && list.SelectedItem is UserChoice choice ? choice.Username : null;
         }
 
@@ -612,7 +629,7 @@ namespace ClientForm
         private void HienThiOnline(bool online)
         {
             lb_TrangThaiOnline.Text = online ? "Đang hoạt động" : "Ngoại tuyến";
-            lb_TrangThaiOnline.ForeColor = online ? AppColors.Online : AppColors.TextSecondary;
+            lb_TrangThaiOnline.ForeColor = online ? AppColors.OnlineText : AppColors.TextSecondary;
         }
 
         /// <summary>Danh sách phòng tải lại 5 giây/lần nên cập nhật luôn chấm Online của người đang chat.</summary>
@@ -846,7 +863,7 @@ namespace ClientForm
             return MauAvatarList[sum % MauAvatarList.Length];
         }
 
-        private static PictureBox TaoAvatarTron(string text, Color color, int size)
+        private static PictureBox TaoAvatarTron(string text, Color color, int size, Func<bool>? online = null)
         {
             var avatar = new PictureBox
             {
@@ -866,17 +883,9 @@ namespace ClientForm
                 TextAlign = ContentAlignment.MiddleCenter,
                 Dock = DockStyle.Fill
             };
-            BoTron(avatar);
+            Ui.AvatarTron(avatar, online);
             avatar.Controls.Add(lb);
             return avatar;
-        }
-
-        /// <summary>Cắt control thành hình tròn (Region).</summary>
-        private static void BoTron(Control control)
-        {
-            using var path = new GraphicsPath();
-            path.AddEllipse(0, 0, control.Width, control.Height);
-            control.Region = new Region(path);
         }
     }
 }

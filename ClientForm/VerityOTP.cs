@@ -13,13 +13,20 @@ namespace ClientForm
     {
         private readonly string _email;
         private int _cooldown;
+        private readonly Label lb_LoiOTP;
         public VerityOTP(string email)
         {
             InitializeComponent();
-            this.BackColor = AppColors.Background;
             this.FormBorderColor = AppColors.Border;
             _email = email;
-            lb_Info.Text = $"Mã OTP đã được gửi đến email: {_email}. Mã có hiệu lực 10 phút.";
+
+            Controls.Remove(lb_Info);
+            var the = new TheNhap(this, OTPtext, "Nhập mã OTP", $"Mã 6 chữ số đã được gửi đến {_email}. Mã có hiệu lực 10 phút.");
+            lb_LoiOTP = the.ThemO(lb_OTP, "Mã OTP", txt_OTP);
+            txt_OTP.MaxLength = 6;
+            the.ThemNut(btn_ConfirmOTP, "Xác nhận", chinh: true, cachDuoi: 10);
+            the.ThemNut(btn_ReSendOTP, "Gửi lại mã", chinh: false);
+            the.KetThuc();
             txt_OTP.KeyPress += (s, e) =>
             {
                 if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
@@ -66,7 +73,7 @@ namespace ClientForm
                     "TIMEOUT" => "WebService không phản hồi.",
                     _ => ex.Message
                 };
-                MessageBox.Show(errormessage, "Gửi mã OTP thất bại", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                lb_LoiOTP.Text = errormessage;
             }
             catch (Exception ex)
             {
@@ -85,7 +92,7 @@ namespace ClientForm
         {
             if(txt_OTP.Text.Length !=6)
             {
-                MessageBox.Show("Mã OTP phải có 6 chữ số.");
+                lb_LoiOTP.Text = "Mã OTP phải có 6 chữ số.";
                 return;
             }
             btn_ConfirmOTP.Enabled = false;
@@ -106,7 +113,7 @@ namespace ClientForm
                     "TIMEOUT" => "WebService không phản hồi.",
                     _ => ex.Message
                 };
-                MessageBox.Show(errormessage, "Xác nhận mã OTP thất bại", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                lb_LoiOTP.Text = errormessage;
                 btn_ConfirmOTP.Enabled = true;
             }
             finally

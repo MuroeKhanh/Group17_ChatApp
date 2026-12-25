@@ -25,7 +25,7 @@ namespace ClientForm
         public event EventHandler<bool>? DaChonThayDoi;
         private static readonly Color[] MauAvatarList =
         {
-            Color.FromArgb(37, 99, 235), Color.FromArgb(13, 148, 136), Color.FromArgb(234, 88, 12),
+            Color.FromArgb(37, 99, 235), Color.FromArgb(15, 118, 110), Color.FromArgb(194, 65, 12),
             Color.FromArgb(147, 51, 234), Color.FromArgb(219, 39, 119), Color.FromArgb(71, 85, 105)
         };
         
@@ -39,7 +39,22 @@ namespace ClientForm
 
         private void LoadMuc()
         {
-            BoTron(Avatar);
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = AppColors.Surface;
+            Height = Ui.S(66);
+            Margin = Padding.Empty;
+            int co = Ui.S(44);
+            Avatar.Bounds = new Rectangle(Ui.S(12), (Height - co) / 2, co, co);
+            Ui.AvatarTron(Avatar);
+            DisplayUsername.Font = Ui.ChuDam(10.5F);
+            DisplayUsername.Location = new Point(Ui.S(66), Ui.S(11));
+            Username.Font = Ui.Chu(9F);
+            Username.ForeColor = AppColors.TextSecondary;
+            Username.Location = new Point(Ui.S(66), Ui.S(35));
+            btn_Chon.Font = Ui.ChuDam(9.5F);
+            btn_Chon.Size = new Size(Ui.S(92), Ui.S(38));
+            Ui.NutPhu(btn_Chon);
+            Ui.KhiDoiCo(this, () => btn_Chon.Location = new Point(Width - btn_Chon.Width - Ui.S(12), (Height - btn_Chon.Height) / 2));
             Avatar.BackColor = MauAvatar(user.DisplayName);
             Avatar.Controls.Add(new Label
             {
@@ -64,14 +79,9 @@ namespace ClientForm
         public void DatTrangThaiChon(bool chon)
         {
             DaChon = chon;
-            btn_Chon.Text = DaChon ? "Bỏ Chọn" : "Chọn";
-            btn_Chon.BackColor = DaChon ? AppColors.Selected : AppColors.Background;
-        }
-        private void BoTron(Control control)
-        {
-            using var path = new GraphicsPath();
-            path.AddEllipse(0, 0, control.Width, control.Height);
-            control.Region = new Region(path);
+            btn_Chon.Text = DaChon ? "Đã chọn" : "Chọn";
+            btn_Chon.BackColor = DaChon ? AppColors.Selected : AppColors.Surface;
+            btn_Chon.ForeColor = DaChon ? AppColors.PrimaryHover : AppColors.TextPrimary;
         }
         private Color MauAvatar(string id)
         {
