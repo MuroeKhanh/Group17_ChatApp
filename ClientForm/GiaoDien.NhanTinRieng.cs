@@ -79,7 +79,7 @@ namespace ClientForm
             flp_DanhSachChat.SizeChanged += (s, e) => VeDanhSachTroChuyen(force: true);
 
             btn_GoiThoai.Visible = false;   // chưa có chức năng gọi thoại
-            Ui.NutIcon(btn_MenuNhom, BieuTuong.BaCham, "Tùy chọn nhóm");
+            Ui.NutIcon(btn_MenuNhom, BieuTuong.BaCham, "Tùy chọn cuộc trò chuyện");
             btn_MenuNhom.Click += (_, _) => MoMenuNhom();
             pnl_ChatHeaderUser.Controls.Add(btn_MenuNhom);
             btn_MenuNhom.Size = new Size(Ui.S(44), Ui.S(44));
@@ -117,8 +117,7 @@ namespace ClientForm
 
         private async void roomListTimer_Tick(object? sender, EventArgs e) // 5 giây tải lại danh sách trò chuyện
         {
-            if (pnl_Chat.Visible)
-                await TaiDanhSachTroChuyenAsync(showError: false);
+            await TaiDanhSachTroChuyenAsync(showError: false);
         }
 
         /// <summary>GET /api/rooms rồi vẽ lại danh sách bên trái.</summary>
@@ -129,6 +128,9 @@ namespace ClientForm
             try
             {
                 var list = await ApiClientManager.Api.GetRoomsAsync();
+                if (IsDisposed || logoutRequestPending) return;
+                await KiemTraThongBaoAsync(list);
+                if (IsDisposed || logoutRequestPending) return;
 
                 foreach (var room in list)
                 {
@@ -140,7 +142,8 @@ namespace ClientForm
                 // Phòng đang mở thì luôn là đã đọc.
                 string openId = currentPrivateRoomId ?? GlobalRoomId;
                 var openRoom = list.FirstOrDefault(r => r.RoomId == openId);
-                if (openRoom != null) lastSeenByRoom[openId] = openRoom.LastMessageAt;
+                if (openRoom != null && pnl_Chat.Visible && ContainsFocus && WindowState != FormWindowState.Minimized)
+                    lastSeenByRoom[openId] = openRoom.LastMessageAt;
 
                 rooms = list;
                 roomsLoadedOnce = true; // đã tải xong ít nhất 1 lần, các phòng mới xuất hiện sau đó sẽ là chưa đọc.
@@ -377,7 +380,7 @@ namespace ClientForm
 
                 HienThiTieuDePhong(room); // tên, chấm Online, avatar
                 currentRoomDetail = room;
-                btn_MenuNhom.Visible = room.RoomType == "Group";
+                btn_MenuNhom.Visible = room.RoomType == "Group" || room.RoomType == "Private";
                 btn_MenuNhom.Enabled = btn_MenuNhom.Visible;
                 XoaKhungChatRieng(); // xoá tin cũ (Dispose control cũ) trước khi thêm tin mới
                 foreach (var message in messages)
@@ -463,12 +466,18 @@ namespace ClientForm
         private void MoMenuNhom()
         {
             var room = currentRoomDetail;
-            if (room?.RoomType != "Group") return;
+            if (room == null || (room.RoomType != "Group" && room.RoomType != "Private")) return;
             // Giữ menu sống theo Form. Dispose ngay trong sự kiện Closed có thể đụng
             // vào luồng đóng menu nội bộ của WinForms và làm lỗi giao diện.
             groupMenu ??= new ContextMenuStrip();
             var menu = groupMenu;
             menu.Items.Clear();
+            if (room.RoomType == "Private")
+            {
+                menu.Items.Add(TaoMucThongBao(room.RoomId));
+                menu.Show(btn_MenuNhom, new Point(0, btn_MenuNhom.Height));
+                return;
+            }
             var customize = new ToolStripMenuItem("Tùy chỉnh nhóm");
             var members = new ToolStripMenuItem("Quản lý thành viên");
             var rename = new ToolStripMenuItem("Đổi tên nhóm", null, async (_, _) => await DoiTenNhomAsync());
@@ -489,6 +498,7 @@ namespace ClientForm
             {
                 menu.Items.Add(new ToolStripMenuItem("Từ bỏ quyền quản trị của tôi", null, async (_, _) => await TuBoQuyenAdminAsync()));
             }
+            menu.Items.Add(TaoMucThongBao(room.RoomId));
             menu.Items.Add(new ToolStripMenuItem("Thêm thành viên", null, async (_, _) => await ThemThanhVienAsync()));
             menu.Items.Add(new ToolStripMenuItem("Rời nhóm", null, async (_, _) => await RoiHoacXoaNhomAsync(false)));
             if (room.IAmAdmin)
