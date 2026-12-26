@@ -44,6 +44,7 @@ public class UsersController : ApiControllerBase
     public ActionResult<ResultDto> ChangeEmail(ChangeEmailRequest req)
     {
         var email = Rules.Email(req.NewEmail);
+        Limit("change-email-attempt", 5, TimeSpan.FromMinutes(15));   // chống dò mật khẩu
         var row = Db.QueryFirst("SELECT PasswordSalt, PasswordHash FROM Users WHERE Username = @me", new { me = Me },
             r => new { Salt = (byte[])r["PasswordSalt"], Hash = (byte[])r["PasswordHash"] })!;
         if (!PasswordHasher.Verify(req.Password ?? "", row.Salt, row.Hash))
@@ -54,6 +55,8 @@ public class UsersController : ApiControllerBase
         if (Db.Exists("SELECT COUNT(*) FROM Users WHERE Email = @email AND Username <> @me", new { email, me = Me }))
             throw ApiError.Conflict("EMAIL_EXISTS", "Email đã được sử dụng.");
 
+        // Đặt sau các bước kiểm tra: gõ sai mật khẩu không làm mất lượt đổi email trong ngày
+        Limit("change-email", 1, TimeSpan.FromDays(1), "Mỗi ngày chỉ được đổi email một lần.");
         Db.Execute("UPDATE Users SET Email = @email WHERE Username = @me", new { email, me = Me });
         _security.Info("EMAIL_CHANGED", Me, HttpContext);
         return new ResultDto("EMAIL_CHANGED", "Đã đổi email.");
@@ -82,6 +85,7 @@ public class UsersController : ApiControllerBase
     {
         var keyword = (q ?? "").Trim().Replace("%", "").Replace("_", "").Replace("[", "");
         if (keyword.Length == 0) return new List<SearchResultDto>();
+        Limit("search", 30, TimeSpan.FromMinutes(1));
 
         return Db.Query(
             $"SELECT TOP 20 {Sql.UserColumns}, " +

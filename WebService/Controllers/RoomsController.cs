@@ -312,6 +312,7 @@ public class RoomsController : ApiControllerBase
     [HttpPost("rooms/{roomId}/messages")]
     public ActionResult<MessageDto> Send(string roomId, SendMessageRequest req)
     {
+        Limit("message", 20, TimeSpan.FromSeconds(10));
         RequireMember(roomId);
         var content = Rules.Message(req.Content);
         var id = Convert.ToInt64(Db.Scalar(
@@ -325,6 +326,7 @@ public class RoomsController : ApiControllerBase
     [RequestSizeLimit(MaxFileBytes)]
     public ActionResult<MessageDto> SendFile(string roomId, IFormFile? file, [FromForm] string? content)
     {
+        Limit("file", 10, TimeSpan.FromMinutes(1));
         RequireMember(roomId);
         var path = SaveUpload(file, "files", imagesOnly: false, maxBytes: MaxFileBytes);
         var fileName = Path.GetFileName(file!.FileName);
