@@ -19,6 +19,18 @@ public abstract class ApiControllerBase : ControllerBase
     /// <summary>Bản băm của token đang dùng, đúng như giá trị trong cột Sessions.Token.</summary>
     protected string CurrentToken => HttpContext.Items["Token"] as string ?? "";
 
+    /// <summary>
+    /// Giới hạn số lần thao tác theo tài khoản (OWASP API4:2023), vượt quá thì trả HTTP 429.
+    /// Không dùng cho API client tự gọi định kỳ (nhận tin mới, heartbeat).
+    /// </summary>
+    protected void Limit(string action, int max, TimeSpan window, string message = "Bạn thao tác quá nhanh, hãy thử lại sau.")
+    {
+        var services = HttpContext.RequestServices;
+        if (services.GetRequiredService<AttemptLimiter>().Acquire($"{action}:{Me.ToLowerInvariant()}", max, window, window) > 0) return;
+        services.GetRequiredService<SecurityLog>().Warn("RATE_LIMITED", Me, HttpContext);
+        throw ApiError.TooMany("RATE_LIMITED", message);
+    }
+
     protected record Membership(string RoomType, bool IsAdmin);
 
     /// <summary>Người dùng phải đang ở trong phòng; trả về loại phòng và quyền quản trị.</summary>

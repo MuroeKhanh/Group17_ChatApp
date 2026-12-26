@@ -43,6 +43,7 @@ public class FriendsController : ApiControllerBase
     [HttpPost("requests/{username}")]
     public ActionResult<ResultDto> SendRequest(string username)
     {
+        Limit("friend", 20, TimeSpan.FromMinutes(15));
         if (string.Equals(username, Me, StringComparison.OrdinalIgnoreCase))
             throw ApiError.BadRequest("CANNOT_ADD_SELF", "Không thể kết bạn với chính mình.");
         if (!UserExists(username)) throw ApiError.NotFound("USER_NOT_FOUND", "Không tìm thấy người dùng.");
